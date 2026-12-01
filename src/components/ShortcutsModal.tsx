@@ -19,6 +19,7 @@ const SHORTCUT_GROUPS = [
     title: 'Search, Navigation & Scales',
     items: [
       { keys: 'Type A-Z / Ctrl+K', desc: 'Open Symbol Search & Layer Popup' },
+      { keys: 'Type 0-9', desc: 'Change Timeframe Interval (e.g. 5, 15, 1h, 1d)' },
       { keys: '/', desc: 'Open Technical Indicators (70+)' },
       { keys: 'Alt + G', desc: 'Go to Date & Time' },
       { keys: 'Alt + R', desc: 'Reset Chart Scale & Auto Fit' },

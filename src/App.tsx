@@ -5,6 +5,7 @@ import { ChartContainer } from '@/components/ChartContainer';
 import { RangeBar } from '@/components/RangeBar';
 import { WatchlistPanel } from '@/components/WatchlistPanel';
 import { SymbolSearchModal } from '@/components/SymbolSearchModal';
+import { ChangeIntervalModal } from '@/components/ChangeIntervalModal';
 import { IndicatorModal } from '@/components/IndicatorModal';
 import { IndicatorSettingsModal } from '@/components/IndicatorSettingsModal';
 import { DrawingSettingsModal } from '@/components/DrawingSettingsModal';
@@ -17,6 +18,7 @@ import { useChartStore } from '@/store/useChartStore';
 import { LwcChartEngine } from '@/engine/LwcChartEngine';
 import { LayoutGridMode } from '@/types';
 import { formatPrice } from '@/data/universe';
+import { parseIntervalInput } from '@/utils/intervalParser';
 
 function getGridClass(mode: LayoutGridMode): string {
   switch (mode) {
@@ -49,6 +51,7 @@ export const App: React.FC = () => {
     loadChartData,
     initPersistence,
     openSymbolSearch,
+    openIntervalModal,
     setIndicatorModalOpen,
     setActiveDrawingTool,
     setGoToDateOpen,
@@ -148,6 +151,7 @@ export const App: React.FC = () => {
       const state = useChartStore.getState();
       const anyModalOpen =
         state.isSymbolSearchOpen ||
+        state.isIntervalModalOpen ||
         state.isIndicatorModalOpen ||
         state.isAboutOpen ||
         state.isShortcutsOpen ||
@@ -161,7 +165,8 @@ export const App: React.FC = () => {
 
       // Escape cancels active tool or closes popups cleanly
       if (e.key === 'Escape') {
-        if (state.isSymbolSearchOpen) state.setSymbolSearchOpen(false);
+        if (state.isIntervalModalOpen) state.setIntervalModalOpen(false);
+        else if (state.isSymbolSearchOpen) state.setSymbolSearchOpen(false);
         else if (state.isIndicatorModalOpen) state.setIndicatorModalOpen(false);
         else if (state.isGoToDateOpen) setGoToDateOpen(false);
         else if (state.isShortcutsOpen) setShortcutsOpen(false);
@@ -172,6 +177,24 @@ export const App: React.FC = () => {
           engine?.setDrawingTool(null);
         }
         return;
+      }
+
+      if (state.isIntervalModalOpen && !isTypingTarget(e.target) && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        if (/^[a-zA-Z0-9]$/.test(e.key)) {
+          e.preventDefault();
+          state.appendIntervalQuery(e.key);
+          return;
+        }
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          const parsed = parseIntervalInput(state.intervalInitialQuery);
+          if (parsed.isSupported && parsed.timeframe) {
+            state.setInterval(parsed.timeframe);
+            state.setIntervalModalOpen(false);
+            pushToast(`Interval changed to ${parsed.label} (${parsed.timeframe})`, 'success');
+          }
+          return;
+        }
       }
 
       if (
@@ -368,10 +391,17 @@ export const App: React.FC = () => {
         return;
       }
 
-      // Type-Anywhere Quick Symbol Search (like TradingView!)
-      if (!e.ctrlKey && !e.metaKey && !e.altKey && /^[a-zA-Z0-9]$/.test(e.key)) {
-        e.preventDefault();
-        openSymbolSearch('switch', e.key);
+      // Type-Anywhere: Digits 0-9 -> TradingView Change Interval popup; Letters A-Z -> Symbol Search popup
+      if (!e.ctrlKey && !e.metaKey && !e.altKey) {
+        if (/^[0-9]$/.test(e.key)) {
+          e.preventDefault();
+          openIntervalModal(e.key);
+          return;
+        }
+        if (/^[a-zA-Z]$/.test(e.key)) {
+          e.preventDefault();
+          openSymbolSearch('switch', e.key);
+        }
       }
     };
 
@@ -453,6 +483,7 @@ export const App: React.FC = () => {
 
       {/* All Modals */}
       <SymbolSearchModal />
+      <ChangeIntervalModal />
       <IndicatorModal />
       <IndicatorSettingsModal />
       <DrawingSettingsModal engineRef={activeEngineProxyRef} />

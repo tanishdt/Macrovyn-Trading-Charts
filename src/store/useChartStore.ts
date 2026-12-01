@@ -101,6 +101,8 @@ interface ChartStoreState {
   isSymbolSearchOpen: boolean;
   symbolSearchMode: 'switch' | 'compare';
   symbolSearchInitialQuery: string;
+  isIntervalModalOpen: boolean;
+  intervalInitialQuery: string;
   isAboutOpen: boolean;
   isShortcutsOpen: boolean;
   isGoToDateOpen: boolean;
@@ -176,6 +178,9 @@ interface ChartStoreState {
   openSymbolSearch: (mode?: 'switch' | 'compare', initialQuery?: string) => void;
   appendSymbolSearchQuery: (char: string) => void;
   setSymbolSearchOpen: (open: boolean) => void;
+  openIntervalModal: (initialQuery?: string) => void;
+  appendIntervalQuery: (char: string) => void;
+  setIntervalModalOpen: (open: boolean) => void;
   setAboutOpen: (open: boolean) => void;
   setShortcutsOpen: (open: boolean) => void;
   setGoToDateOpen: (open: boolean) => void;
@@ -421,6 +426,8 @@ export const useChartStore = create<ChartStoreState>((set, get) => {
     isSymbolSearchOpen: false,
     symbolSearchMode: 'switch',
     symbolSearchInitialQuery: '',
+    isIntervalModalOpen: false,
+    intervalInitialQuery: '',
     isAboutOpen: false,
     isShortcutsOpen: false,
     isGoToDateOpen: false,
@@ -1130,6 +1137,11 @@ export const useChartStore = create<ChartStoreState>((set, get) => {
     appendSymbolSearchQuery: (char: string) =>
       set(state => ({ symbolSearchInitialQuery: `${state.symbolSearchInitialQuery || ''}${char}` })),
     setSymbolSearchOpen: (open) => set({ isSymbolSearchOpen: open, ...(open ? {} : { symbolSearchInitialQuery: '' }) }),
+    openIntervalModal: (initialQuery = '') =>
+      set({ isIntervalModalOpen: true, intervalInitialQuery: initialQuery }),
+    appendIntervalQuery: (char: string) =>
+      set(state => ({ intervalInitialQuery: `${state.intervalInitialQuery || ''}${char}` })),
+    setIntervalModalOpen: (open) => set({ isIntervalModalOpen: open, ...(open ? {} : { intervalInitialQuery: '' }) }),
     setAboutOpen: (open) => set({ isAboutOpen: open }),
     setShortcutsOpen: (open) => set({ isShortcutsOpen: open }),
     setGoToDateOpen: (open) => set({ isGoToDateOpen: open }),

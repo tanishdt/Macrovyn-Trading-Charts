@@ -164,62 +164,121 @@ export function evaluateExpressionBars(
 
   if (symbols.length === 0) return [];
 
-  // Index bars by timestamp for fast lookup
   const timeMaps: Record<string, Map<number, Bar>> = {};
+  const sortedSeries: Record<string, Bar[]> = {};
+  const dayMaps: Record<string, Map<string, Bar>> = {};
   const allTimestampsSet = new Set<number>();
 
   for (const sym of symbols) {
-    const bars = seriesData[sym] || [];
+    const raw = seriesData[sym] || [];
+    if (raw.length === 0) return [];
+    const sorted = [...raw].sort((a, b) => a.time - b.time);
+    sortedSeries[sym] = sorted;
+
     const map = new Map<number, Bar>();
-    for (const b of bars) {
+    const dMap = new Map<string, Bar>();
+    for (const b of sorted) {
       map.set(b.time, b);
+      const dayKey = new Date(b.time * 1000).toISOString().slice(0, 10);
+      dMap.set(dayKey, b);
       allTimestampsSet.add(b.time);
     }
     timeMaps[sym] = map;
+    dayMaps[sym] = dMap;
   }
 
-  // Sorted list of timestamps
   const timestamps = Array.from(allTimestampsSet).sort((a, b) => a - b);
-  const resultBars: Bar[] = [];
 
-  for (const t of timestamps) {
-    const openValues: Record<string, number> = {};
-    const highValues: Record<string, number> = {};
-    const lowValues: Record<string, number> = {};
-    const closeValues: Record<string, number> = {};
-    let missing = false;
+  const computeAtBarMap = (
+    targetTimestamps: number[],
+    getter: (sym: string, t: number) => Bar | undefined
+  ): Bar[] => {
+    const out: Bar[] = [];
+    for (const t of targetTimestamps) {
+      const openValues: Record<string, number> = {};
+      const highValues: Record<string, number> = {};
+      const lowValues: Record<string, number> = {};
+      const closeValues: Record<string, number> = {};
+      let missing = false;
 
-    for (const sym of symbols) {
-      const b = timeMaps[sym].get(t);
-      if (!b) {
-        missing = true;
-        break;
+      for (const sym of symbols) {
+        const b = getter(sym, t);
+        if (!b) {
+          missing = true;
+          break;
+        }
+        openValues[sym] = b.open;
+        highValues[sym] = b.high;
+        lowValues[sym] = b.low;
+        closeValues[sym] = b.close;
       }
-      openValues[sym] = b.open;
-      highValues[sym] = b.high;
-      lowValues[sym] = b.low;
-      closeValues[sym] = b.close;
+
+      if (missing) continue;
+
+      const open = evaluatePostfix(postfix, openValues);
+      const high = evaluatePostfix(postfix, highValues);
+      const low = evaluatePostfix(postfix, lowValues);
+      const close = evaluatePostfix(postfix, closeValues);
+
+      if (
+        open !== null && isFinite(open) &&
+        high !== null && isFinite(high) &&
+        low !== null && isFinite(low) &&
+        close !== null && isFinite(close)
+      ) {
+        const trueHigh = Math.max(open, high, low, close);
+        const trueLow = Math.min(open, high, low, close);
+        out.push({
+          time: t,
+          open: Number(open.toPrecision(10)),
+          high: Number(trueHigh.toPrecision(10)),
+          low: Number(trueLow.toPrecision(10)),
+          close: Number(close.toPrecision(10))
+        });
+      }
     }
+    return out;
+  };
 
-    if (missing) continue;
-
-    const open = evaluatePostfix(postfix, openValues);
-    const high = evaluatePostfix(postfix, highValues);
-    const low = evaluatePostfix(postfix, lowValues);
-    const close = evaluatePostfix(postfix, closeValues);
-
-    if (open !== null && high !== null && low !== null && close !== null) {
-      const trueHigh = Math.max(open, high, low, close);
-      const trueLow = Math.min(open, high, low, close);
-      resultBars.push({
-        time: t,
-        open: Number(open.toFixed(4)),
-        high: Number(trueHigh.toFixed(4)),
-        low: Number(trueLow.toFixed(4)),
-        close: Number(close.toFixed(4))
-      });
-    }
+  // 1. Primary exact-timestamp intersection
+  const exactResult = computeAtBarMap(timestamps, (sym, t) => timeMaps[sym].get(t));
+  if (exactResult.length >= 2 || exactResult.length === timestamps.length) {
+    return exactResult;
   }
 
-  return resultBars;
+  // 2. Fallback alignment across overlapping dates via UTC date match or prior-bar carry-forward
+  const rawOverlapStart = Math.max(...symbols.map(s => sortedSeries[s][0].time));
+  const rawOverlapEnd = Math.min(...symbols.map(s => sortedSeries[s][sortedSeries[s].length - 1].time));
+  const overlapStart = Math.floor(rawOverlapStart / 86400) * 86400;
+  const overlapEnd = rawOverlapEnd + 86400;
+  if (overlapStart > overlapEnd) {
+    return exactResult;
+  }
+
+  const baseSym = symbols[0];
+  const baseTimestamps = sortedSeries[baseSym]
+    .filter(b => b.time >= overlapStart && b.time <= overlapEnd)
+    .map(b => b.time);
+
+  const cursors: Record<string, number> = {};
+  symbols.forEach(s => {
+    cursors[s] = 0;
+  });
+
+  return computeAtBarMap(baseTimestamps, (sym, t) => {
+    const exact = timeMaps[sym].get(t);
+    if (exact) return exact;
+
+    const dayKey = new Date(t * 1000).toISOString().slice(0, 10);
+    const sameDay = dayMaps[sym].get(dayKey);
+    if (sameDay) return sameDay;
+
+    const arr = sortedSeries[sym];
+    let idx = cursors[sym];
+    while (idx + 1 < arr.length && arr[idx + 1].time <= t) {
+      idx++;
+    }
+    cursors[sym] = idx;
+    return arr[idx].time <= t ? arr[idx] : undefined;
+  });
 }

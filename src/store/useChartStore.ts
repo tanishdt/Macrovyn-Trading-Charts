@@ -339,7 +339,7 @@ function syncActivePaneMirrors(
 
 export const useChartStore = create<ChartStoreState>((set, get) => {
   const searchParams = new URLSearchParams(window.location.search);
-  const initialSymbol = searchParams.get('symbol') || 'BTCUSDT';
+  const initialSymbol = (searchParams.get('symbol') || 'BTCUSDT').trim().toUpperCase();
   const initialInterval = (searchParams.get('interval') as Timeframe) || '1D';
   const initialChartType = (searchParams.get('chartType') as ChartType) || 'candlestick';
   const initialTheme = getInitialTheme();
@@ -509,7 +509,8 @@ export const useChartStore = create<ChartStoreState>((set, get) => {
       set(state => ({ [key]: !state[key] } as any));
     },
 
-    setSymbol: async (symbol: string, targetPaneId?: string) => {
+    setSymbol: async (rawSymbol: string, targetPaneId?: string) => {
+      const symbol = rawSymbol.trim().toUpperCase();
       const { syncSymbol, panes, activePaneId } = get();
       const targetId = targetPaneId || activePaneId;
 

@@ -14,6 +14,9 @@ const BINANCE_REST_ENDPOINTS = [
   'https://api.binance.com'
 ];
 
+const BINANCE_FUTURES_REST = 'https://fapi.binance.com';
+const BINANCE_FUTURES_WS = 'wss://fstream.binance.com';
+
 const BINANCE_WS_ENDPOINTS = [
   'wss://data-stream.binance.vision',
   'wss://stream.binance.com:9443'
@@ -25,6 +28,7 @@ export class BinanceProvider implements DataProvider {
   private spotDirectoryCache: SymbolInfo[] | null = null;
   private directoryFetchedAt = 0;
   private directoryPromise: Promise<SymbolInfo[]> | null = null;
+  private symbolMarketMap = new Map<string, 'spot' | 'futures'>();
 
   supports(symbol: string): boolean {
     const s = symbol.toUpperCase().trim();
@@ -90,6 +94,33 @@ export class BinanceProvider implements DataProvider {
     const limit = this.getLimitForRange(range);
 
     let lastError: Error | null = null;
+
+    const mapKlines = (data: any[][]): Bar[] =>
+      data.map(item => ({
+        time: Math.floor(item[0] / 1000),
+        open: parseFloat(item[1]),
+        high: parseFloat(item[2]),
+        low: parseFloat(item[3]),
+        close: parseFloat(item[4]),
+        volume: parseFloat(item[5])
+      }));
+
+    // If previously known to live on Binance USD-M Futures (e.g. XAUUSDT), query Futures directly first
+    if (this.symbolMarketMap.get(formattedSymbol) === 'futures') {
+      try {
+        const res = await fetch(`${BINANCE_FUTURES_REST}/fapi/v1/klines?symbol=${formattedSymbol}&interval=${bi}&limit=${limit}`);
+        if (res.ok) {
+          const data: any[][] = await res.json();
+          if (Array.isArray(data) && data.length > 0) {
+            return mapKlines(data);
+          }
+        }
+      } catch (err: any) {
+        lastError = err;
+      }
+    }
+
+    // 1. Primary: Binance Spot Public REST
     for (const base of BINANCE_REST_ENDPOINTS) {
       try {
         const url = `${base}/api/v3/klines?symbol=${formattedSymbol}&interval=${bi}&limit=${limit}`;
@@ -103,20 +134,29 @@ export class BinanceProvider implements DataProvider {
           throw new Error('Empty Binance klines response');
         }
 
-        return data.map(item => ({
-          time: Math.floor(item[0] / 1000),
-          open: parseFloat(item[1]),
-          high: parseFloat(item[2]),
-          low: parseFloat(item[3]),
-          close: parseFloat(item[4]),
-          volume: parseFloat(item[5])
-        }));
+        this.symbolMarketMap.set(formattedSymbol, 'spot');
+        return mapKlines(data);
       } catch (err: any) {
         lastError = err;
       }
     }
 
-    // Failover to Coinbase Exchange public candles for standard USD-pegged pairs
+    // 2. Failover: Binance USD-M Futures REST (for perpetual-only contracts like XAUUSDT, XAGUSDT, 1000PEPEUSDT)
+    try {
+      const fUrl = `${BINANCE_FUTURES_REST}/fapi/v1/klines?symbol=${formattedSymbol}&interval=${bi}&limit=${limit}`;
+      const res = await fetch(fUrl);
+      if (res.ok) {
+        const data: any[][] = await res.json();
+        if (Array.isArray(data) && data.length > 0) {
+          this.symbolMarketMap.set(formattedSymbol, 'futures');
+          return mapKlines(data);
+        }
+      }
+    } catch (err: any) {
+      lastError = err;
+    }
+
+    // 3. Failover: Coinbase Exchange public candles for standard USD-pegged pairs
     const gran = this.mapCoinbaseGranularity(interval);
     if (gran && (formattedSymbol.endsWith('USDT') || formattedSymbol.endsWith('USDC'))) {
       try {
@@ -157,16 +197,19 @@ export class BinanceProvider implements DataProvider {
     }
 
     this.directoryPromise = (async () => {
+      const seen = new Set<string>();
+      const out: SymbolInfo[] = [];
+
       for (const base of BINANCE_REST_ENDPOINTS) {
         try {
           const res = await fetch(`${base}/api/v3/exchangeInfo?permissions=SPOT`);
           if (!res.ok) continue;
           const payload = await res.json();
           const list: any[] = payload?.symbols || [];
-          const out: SymbolInfo[] = [];
           for (const s of list) {
             if (s.status !== 'TRADING') continue;
             if (!['USDT', 'USDC', 'FDUSD', 'BTC', 'ETH'].includes(s.quoteAsset)) continue;
+            seen.add(s.symbol);
             out.push({
               symbol: s.symbol,
               name: `${s.baseAsset} / ${s.quoteAsset}`,
@@ -176,16 +219,42 @@ export class BinanceProvider implements DataProvider {
               description: `Live ${s.baseAsset} Spot Pair on Binance`
             });
           }
-          this.spotDirectoryCache = out;
-          this.directoryFetchedAt = Date.now();
-          this.directoryPromise = null;
-          return out;
+          break;
         } catch {
           // Try fallback endpoint
         }
       }
+
+      // Enrich with Binance USD-M Futures perpetual contracts (e.g. XAUUSDT, XAGUSDT) not present in Spot
+      try {
+        const resF = await fetch(`${BINANCE_FUTURES_REST}/fapi/v1/exchangeInfo`);
+        if (resF.ok) {
+          const payload = await resF.json();
+          const list: any[] = payload?.symbols || [];
+          for (const s of list) {
+            if (s.status !== 'TRADING' || seen.has(s.symbol)) continue;
+            if (!['USDT', 'USDC'].includes(s.quoteAsset)) continue;
+            seen.add(s.symbol);
+            out.push({
+              symbol: s.symbol,
+              name: `${s.baseAsset} / ${s.quoteAsset} Perp`,
+              category: 'crypto',
+              exchange: 'Binance Futures',
+              currency: s.quoteAsset,
+              description: `Live ${s.baseAsset} Futures Perpetual on Binance`
+            });
+          }
+        }
+      } catch {
+        // Ignore Futures directory errors
+      }
+
+      if (out.length > 0) {
+        this.spotDirectoryCache = out;
+        this.directoryFetchedAt = Date.now();
+      }
       this.directoryPromise = null;
-      return this.spotDirectoryCache || [];
+      return out.length > 0 ? out : this.spotDirectoryCache || [];
     })();
 
     return this.directoryPromise;
@@ -199,38 +268,77 @@ export class BinanceProvider implements DataProvider {
     if (supported.length === 0) return {};
 
     const uniqueSymbols = Array.from(new Set(supported));
-    const encodedParam = encodeURIComponent(JSON.stringify(uniqueSymbols));
+    const spotCandidates = uniqueSymbols.filter(s => this.symbolMarketMap.get(s) !== 'futures');
+    const out: Record<string, LiveTickerQuote> = {};
 
-    for (const base of BINANCE_REST_ENDPOINTS) {
-      try {
-        const res = await fetch(`${base}/api/v3/ticker/24hr?symbols=${encodedParam}`);
-        if (!res.ok) continue;
-        const rows: any[] = await res.json();
-        if (!Array.isArray(rows)) continue;
+    const parseTickerRow = (row: any) => {
+      const price = parseFloat(row.lastPrice);
+      const change = parseFloat(row.priceChange);
+      const changePercent = parseFloat(row.priceChangePercent);
+      const volume = parseFloat(row.quoteVolume);
+      if (!isNaN(price)) {
+        out[row.symbol] = {
+          symbol: row.symbol,
+          price,
+          change: isNaN(change) ? 0 : change,
+          changePercent: isNaN(changePercent) ? 0 : changePercent,
+          volume: isNaN(volume) ? 0 : volume
+        };
+      }
+    };
 
-        const out: Record<string, LiveTickerQuote> = {};
-        for (const row of rows) {
-          const price = parseFloat(row.lastPrice);
-          const change = parseFloat(row.priceChange);
-          const changePercent = parseFloat(row.priceChangePercent);
-          const volume = parseFloat(row.quoteVolume);
-          if (!isNaN(price)) {
-            out[row.symbol] = {
-              symbol: row.symbol,
-              price,
-              change: isNaN(change) ? 0 : change,
-              changePercent: isNaN(changePercent) ? 0 : changePercent,
-              volume: isNaN(volume) ? 0 : volume
-            };
-          }
+    if (spotCandidates.length > 0) {
+      let spotBatchOk = false;
+      const encodedParam = encodeURIComponent(JSON.stringify(spotCandidates));
+
+      for (const base of BINANCE_REST_ENDPOINTS) {
+        try {
+          const res = await fetch(`${base}/api/v3/ticker/24hr?symbols=${encodedParam}`);
+          if (!res.ok) continue;
+          const rows: any[] = await res.json();
+          if (!Array.isArray(rows)) continue;
+          rows.forEach(parseTickerRow);
+          spotBatchOk = true;
+          break;
+        } catch {
+          // Try next Binance endpoint
         }
-        return out;
-      } catch {
-        // Try next Binance endpoint
+      }
+
+      // If batch rejected (e.g. contains a futures-only symbol like XAUUSDT), query individually cleanly
+      if (!spotBatchOk) {
+        await Promise.all(
+          spotCandidates.map(async (sym) => {
+            try {
+              const res = await fetch(`${BINANCE_REST_ENDPOINTS[0]}/api/v3/ticker/24hr?symbol=${sym}`);
+              if (res.ok) parseTickerRow(await res.json());
+            } catch {
+              // Fall through to futures check below
+            }
+          })
+        );
       }
     }
 
-    return {};
+    // Resolve any remaining symbols (e.g. XAUUSDT, XAGUSDT) from Binance USD-M Futures 24hr endpoint
+    const missing = uniqueSymbols.filter(s => !out[s]);
+    if (missing.length > 0) {
+      await Promise.all(
+        missing.map(async (sym) => {
+          try {
+            const res = await fetch(`${BINANCE_FUTURES_REST}/fapi/v1/ticker/24hr?symbol=${sym}`);
+            if (res.ok) {
+              parseTickerRow(await res.json());
+              this.symbolMarketMap.set(sym, 'futures');
+            }
+          } catch {
+            // Ignore unreachable quote
+          }
+        })
+      );
+    }
+
+    return out;
   }
 
   subscribeLive(
@@ -239,7 +347,8 @@ export class BinanceProvider implements DataProvider {
     onTick: (bar: Bar) => void,
     onStatusChange?: (connected: boolean) => void
   ): () => void {
-    const formattedSymbol = symbol.replace(/[^a-zA-Z0-9]/g, '').toLowerCase();
+    const upperSym = symbol.replace(/[^a-zA-Z0-9]/g, '').toUpperCase();
+    const formattedSymbol = upperSym.toLowerCase();
     const bi = this.mapInterval(interval);
 
     let ws: WebSocket | null = null;
@@ -249,7 +358,13 @@ export class BinanceProvider implements DataProvider {
 
     const connect = () => {
       if (isClosed) return;
-      const baseWs = BINANCE_WS_ENDPOINTS[endpointIdx % BINANCE_WS_ENDPOINTS.length];
+      const wsEndpoints =
+        this.symbolMarketMap.get(upperSym) === 'futures'
+          ? [BINANCE_FUTURES_WS]
+          : this.symbolMarketMap.get(upperSym) === 'spot'
+            ? BINANCE_WS_ENDPOINTS
+            : [...BINANCE_WS_ENDPOINTS, BINANCE_FUTURES_WS];
+      const baseWs = wsEndpoints[endpointIdx % wsEndpoints.length];
       const wsUrl = `${baseWs}/ws/${formattedSymbol}@kline_${bi}`;
 
       try {

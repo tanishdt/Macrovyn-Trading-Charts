@@ -5,6 +5,7 @@ import { findSymbols } from '@/data/universe';
 import { dataService } from '@/data/DataService';
 import { SymbolInfo, ChartType } from '@/types';
 import { CHART_TYPE_OPTIONS } from '@/utils/chartTypes';
+import { isExpression, extractSymbolsFromExpression } from '@/utils/expressionParser';
 
 type CategoryFilter = 'all' | 'crypto' | 'macro' | 'expression' | 'forex' | 'equity-in' | 'equity-us' | 'index' | 'commodity';
 
@@ -240,11 +241,22 @@ export const SymbolSearchModal: React.FC = () => {
             >
               <div className="flex items-center space-x-3 min-w-0">
                 <Hash className="w-4 h-4 text-[var(--accent-green)] shrink-0" />
-                <div className="truncate">
+                <div className="truncate flex items-center space-x-2">
                   <span className="font-mono font-bold text-sm text-[var(--text-primary)]">{trimmedUpper}</span>
-                  <span className="text-[11px] ml-2 text-[var(--text-secondary)]">
-                    Load Custom Ticker or Math Spread
-                  </span>
+                  {isExpression(trimmedUpper) ? (
+                    <>
+                      <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-[var(--accent-green)]/15 text-[var(--accent-green)] border border-[var(--accent-green)]/30">
+                        FORMULA
+                      </span>
+                      <span className="text-[11px] text-[var(--text-secondary)]">
+                        Compute Live Spread ({extractSymbolsFromExpression(trimmedUpper).join(', ')})
+                      </span>
+                    </>
+                  ) : (
+                    <span className="text-[11px] text-[var(--text-secondary)]">
+                      Load Custom Ticker or Math Spread
+                    </span>
+                  )}
                 </div>
               </div>
 

@@ -17,16 +17,17 @@ class DataService {
   private readonly CACHE_TTL_MS = 12000;
 
   getDataSourceLabel(symbol: string): string {
-    if (isExpression(symbol)) {
-      const subs = extractSymbolsFromExpression(symbol);
+    const norm = symbol.trim().toUpperCase();
+    if (isExpression(norm)) {
+      const subs = extractSymbolsFromExpression(norm);
       if (subs.length > 0 && subs.every(s => this.binance.supports(s))) {
-        return 'Binance Exchange Spread';
+        return 'Binance / Futures Spread';
       }
       return 'Computed Multi-Source Spread';
     }
-    if (this.binance.supports(symbol)) return 'Binance Public API (Direct)';
-    if (symbol.startsWith('FRED:')) return 'St. Louis Fed (FRED)';
-    if (symbol.startsWith('ECB:')) return 'European Central Bank (ECB)';
+    if (this.binance.supports(norm)) return 'Binance Public API (Direct)';
+    if (norm.startsWith('FRED:')) return 'St. Louis Fed (FRED)';
+    if (norm.startsWith('ECB:')) return 'European Central Bank (ECB)';
     return 'Delayed Market Proxy';
   }
 
@@ -56,8 +57,8 @@ class DataService {
       // Ignore network errors on directory enrichment
     }
 
-    // 2. Fallback proxy search for equities/ETFs when query has >= 2 chars
-    if (q.length >= 2 && combined.length < 30) {
+    // 2. Fallback proxy search for equities/ETFs when query has >= 2 chars (skip on math formulas)
+    if (q.length >= 2 && !isExpression(q) && combined.length < 30) {
       try {
         const res = await fetch(`/api/search?q=${encodeURIComponent(query.trim())}`);
         if (res.ok) {
@@ -105,36 +106,42 @@ class DataService {
     return combined.slice(0, 60);
   }
 
-  async fetchHistory(symbol: string, interval: Timeframe, range?: RangePreset): Promise<Bar[]> {
-    const cacheKey = `${symbol}_${interval}_${range || 'default'}`;
+  async fetchHistory(
+    symbol: string,
+    interval: Timeframe,
+    range?: RangePreset,
+    bypassCache = false
+  ): Promise<Bar[]> {
+    const cleanSymbol = symbol.trim().toUpperCase();
+    const cacheKey = `${cleanSymbol}_${interval}_${range || 'default'}`;
     const cached = this.cache.get(cacheKey);
     const now = Date.now();
-    if (cached && now - cached.timestamp < this.CACHE_TTL_MS) {
+    if (!bypassCache && cached && now - cached.timestamp < this.CACHE_TTL_MS) {
       return cached.bars;
     }
 
-    if (isExpression(symbol)) {
-      const subSymbols = extractSymbolsFromExpression(symbol);
+    if (isExpression(cleanSymbol)) {
+      const subSymbols = extractSymbolsFromExpression(cleanSymbol);
       const seriesMap: Record<string, Bar[]> = {};
 
       await Promise.all(
         subSymbols.map(async (sub) => {
-          seriesMap[sub] = await this.fetchHistory(sub, interval, range);
+          seriesMap[sub] = await this.fetchHistory(sub, interval, range, bypassCache);
         })
       );
 
-      const computed = evaluateExpressionBars(symbol, seriesMap);
+      const computed = evaluateExpressionBars(cleanSymbol, seriesMap);
       if (computed.length === 0) {
-        throw new Error(`Live Data Unavailable: No aligned timestamps found for expression "${symbol}"`);
+        throw new Error(`Live Data Unavailable: No aligned timestamps found for expression "${cleanSymbol}"`);
       }
       this.cache.set(cacheKey, { timestamp: now, bars: computed, source: 'Spread' });
       return computed;
     }
 
     const providers: DataProvider[] = [];
-    if (this.fred.supports(symbol)) {
+    if (this.fred.supports(cleanSymbol)) {
       providers.push(this.fred);
-    } else if (this.binance.supports(symbol)) {
+    } else if (this.binance.supports(cleanSymbol)) {
       providers.push(this.binance);
     } else {
       providers.push(this.yahoo);
@@ -143,18 +150,18 @@ class DataService {
     let lastError: Error | null = null;
     for (const provider of providers) {
       try {
-        const bars = await provider.fetchHistory(symbol, interval, range);
+        const bars = await provider.fetchHistory(cleanSymbol, interval, range);
         if (bars && bars.length > 0) {
           this.cache.set(cacheKey, { timestamp: now, bars, source: provider.name });
           return bars;
         }
       } catch (err: any) {
         lastError = err;
-        console.warn(`Provider [${provider.name}] failed for ${symbol}:`, err.message);
+        console.warn(`Provider [${provider.name}] failed for ${cleanSymbol}:`, err.message);
       }
     }
 
-    throw new Error(`Live Data Unavailable: ${symbol} (${lastError ? lastError.message : 'All sources failed'})`);
+    throw new Error(`Live Data Unavailable: ${cleanSymbol} (${lastError ? lastError.message : 'All sources failed'})`);
   }
 
   async fetchWatchlistQuotes(symbols: string[]): Promise<Record<string, LiveTickerQuote>> {
@@ -167,26 +174,27 @@ class DataService {
     onTick: (bar: Bar) => void,
     onStatusChange?: (connected: boolean) => void
   ): () => void {
-    if (isExpression(symbol)) {
+    const cleanSymbol = symbol.trim().toUpperCase();
+    if (isExpression(cleanSymbol)) {
       if (onStatusChange) onStatusChange(true);
       const timer = setInterval(async () => {
         try {
-          const bars = await this.fetchHistory(symbol, interval);
+          const bars = await this.fetchHistory(cleanSymbol, interval, undefined, true);
           if (bars.length > 0) {
             onTick(bars[bars.length - 1]);
           }
         } catch {
           // ignore transient poll errors
         }
-      }, 10000);
+      }, 5000);
       return () => {
         if (onStatusChange) onStatusChange(false);
         clearInterval(timer);
       };
     }
 
-    if (this.binance.supports(symbol) && this.binance.subscribeLive) {
-      return this.binance.subscribeLive(symbol, interval, onTick, onStatusChange);
+    if (this.binance.supports(cleanSymbol) && this.binance.subscribeLive) {
+      return this.binance.subscribeLive(cleanSymbol, interval, onTick, onStatusChange);
     }
 
     if (onStatusChange) onStatusChange(false);

@@ -60,4 +60,54 @@ describe('Spread & Math Expression Parser', () => {
     expect(ratioBars[0].close).toBe(80); // 2000 / 25
     expect(ratioBars[1].close).toBe(82); // 2050 / 25
   });
+
+  it('preserves high precision on low-ratio expressions like XAUUSDT/BTCUSDT and DOGEUSDT/BTCUSDT', () => {
+    const xauBars: Bar[] = [
+      { time: 1700000000, open: 3650, high: 3680, low: 3610, close: 3660 }
+    ];
+    const btcBars: Bar[] = [
+      { time: 1700000000, open: 61000, high: 61500, low: 60500, close: 61000 }
+    ];
+    const dogeBars: Bar[] = [
+      { time: 1700000000, open: 0.059, high: 0.061, low: 0.058, close: 0.0591 }
+    ];
+
+    const xauBtc = evaluateExpressionBars('XAUUSDT/BTCUSDT', {
+      XAUUSDT: xauBars,
+      BTCUSDT: btcBars
+    });
+    expect(xauBtc.length).toBe(1);
+    expect(xauBtc[0].close).toBeCloseTo(3660 / 61000, 8);
+
+    const dogeBtc = evaluateExpressionBars('DOGEUSDT/BTCUSDT', {
+      DOGEUSDT: dogeBars,
+      BTCUSDT: btcBars
+    });
+    expect(dogeBtc.length).toBe(1);
+    expect(dogeBtc[0].close).toBeGreaterThan(0);
+    expect(dogeBtc[0].close).toBeCloseTo(0.0591 / 61000, 10);
+  });
+
+  it('aligns cross-source daily bars by UTC date when exact timestamps differ', () => {
+    // e.g. Crypto midnight UTC vs COMEX/Yahoo intraday daily anchor on the same calendar day
+    const day1Midnight = Date.UTC(2026, 9, 1, 0, 0, 0) / 1000;
+    const day1Comex = Date.UTC(2026, 9, 1, 4, 0, 0) / 1000;
+    const day2Midnight = Date.UTC(2026, 9, 2, 0, 0, 0) / 1000;
+    const day2Comex = Date.UTC(2026, 9, 2, 4, 0, 0) / 1000;
+
+    const aligned = evaluateExpressionBars('GC=F / BTCUSDT', {
+      'GC=F': [
+        { time: day1Comex, open: 3600, high: 3650, low: 3580, close: 3620 },
+        { time: day2Comex, open: 3620, high: 3660, low: 3600, close: 3640 }
+      ],
+      BTCUSDT: [
+        { time: day1Midnight, open: 60000, high: 61000, low: 59000, close: 60000 },
+        { time: day2Midnight, open: 60000, high: 61500, low: 59500, close: 60500 }
+      ]
+    });
+
+    expect(aligned.length).toBe(2);
+    expect(aligned[0].close).toBeCloseTo(3620 / 60000, 8);
+    expect(aligned[1].close).toBeCloseTo(3640 / 60500, 8);
+  });
 });

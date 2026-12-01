@@ -45,6 +45,9 @@ export const App: React.FC = () => {
   const {
     panes,
     activePaneId,
+    symbol,
+    interval,
+    lastTick,
     gridLayout,
     theme,
     toasts,
@@ -120,6 +123,12 @@ export const App: React.FC = () => {
   useEffect(() => {
     activeEngineProxyRef.current = enginesMapRef.current.get(activePaneId) || null;
   }, [activePaneId]);
+
+  // Dynamic TradingView-style browser tab title synced to active ticker, price & timeframe
+  useEffect(() => {
+    const pricePart = lastTick && isFinite(lastTick.close) ? ` ${formatPrice(lastTick.close)}` : '';
+    document.title = `${symbol}${pricePart} · ${interval} | Macrovyn Charts`;
+  }, [symbol, interval, lastTick?.close]);
 
   const handleScreenshot = useCallback(async () => {
     const engine = getActiveEngine();

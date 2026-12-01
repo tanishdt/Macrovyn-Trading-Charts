@@ -23,11 +23,14 @@ export const MACROVYN_UNIVERSE: SymbolInfo[] = [
   { symbol: 'BCHUSDT', name: 'Bitcoin Cash', category: 'crypto', exchange: 'Binance', currency: 'USDT', description: 'Direct Binance Spot & Live WebSocket Stream' },
   { symbol: 'PEPEUSDT', name: 'Pepe', category: 'crypto', exchange: 'Binance', currency: 'USDT', description: 'Direct Binance Spot & Live WebSocket Stream' },
   { symbol: 'PAXGUSDT', name: 'Paxos Gold (Spot Gold)', category: 'crypto', exchange: 'Binance', currency: 'USDT', description: 'Tokenized 1 oz Physical Gold on Binance' },
+  { symbol: 'XAUUSDT', name: 'Gold Perpetual (Binance Futures)', category: 'crypto', exchange: 'Binance Futures', currency: 'USDT', description: 'Live Gold/USDT Perpetual Futures on Binance' },
+  { symbol: 'XAGUSDT', name: 'Silver Perpetual (Binance Futures)', category: 'crypto', exchange: 'Binance Futures', currency: 'USDT', description: 'Live Silver/USDT Perpetual Futures on Binance' },
   { symbol: 'ETHBTC', name: 'Ethereum / Bitcoin', category: 'crypto', exchange: 'Binance', currency: 'BTC', description: 'Direct Binance ETH/BTC Exchange Pair' },
   { symbol: 'SOLBTC', name: 'Solana / Bitcoin', category: 'crypto', exchange: 'Binance', currency: 'BTC', description: 'Direct Binance SOL/BTC Exchange Pair' },
 
   // --- Crypto & Exchange Ratio Spreads ---
   { symbol: 'ETHUSDT / BTCUSDT', name: 'ETH / BTC Synthetic Ratio', category: 'expression', exchange: 'Binance Spread', currency: 'Ratio', description: 'Ethereum to Bitcoin Live Ratio' },
+  { symbol: 'XAUUSDT / BTCUSDT', name: 'Gold / Bitcoin Ratio', category: 'expression', exchange: 'Binance Spread', currency: 'BTC', description: 'Gold Perpetual Divided by Bitcoin Live Ratio' },
   { symbol: 'SOLUSDT / ETHUSDT', name: 'SOL / ETH Synthetic Ratio', category: 'expression', exchange: 'Binance Spread', currency: 'Ratio', description: 'Solana to Ethereum Live Ratio' },
   { symbol: 'BTCUSDT / PAXGUSDT', name: 'BTC / Gold Ratio', category: 'expression', exchange: 'Binance Spread', currency: 'Oz Gold', description: 'Bitcoin Priced in Ounces of Gold' },
 
@@ -106,6 +109,7 @@ export function getPricePrecision(price: number): number {
   const abs = Math.abs(price);
   if (abs < 0.0001) return 8;
   if (abs < 0.01) return 6;
+  if (abs < 0.1) return 5;
   if (abs < 1) return 4;
   if (abs < 100) return 3;
   return 2;

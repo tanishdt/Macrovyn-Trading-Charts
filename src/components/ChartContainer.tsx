@@ -92,6 +92,7 @@ export const ChartContainer: React.FC<{
     replay,
     setActivePaneId,
     loadChartData,
+    loadOlderHistory,
     setWsConnected,
     applyLiveTick,
     toggleIndicatorVisibility,
@@ -108,6 +109,10 @@ export const ChartContainer: React.FC<{
   const runtime = paneData[pane.id] || {
     bars: [],
     historyVersion: 0,
+    prependCounter: 0,
+    lastPrependCount: 0,
+    hasMoreOlderHistory: true,
+    isLoadingOlderHistory: false,
     isLoading: false,
     errorMessage: null,
     wsConnected: false,
@@ -115,7 +120,16 @@ export const ChartContainer: React.FC<{
     computedIndicatorPlots: {}
   };
 
-  const { bars, historyVersion, isLoading, errorMessage, computedIndicatorPlots, wsConnected } = runtime;
+  const {
+    bars,
+    historyVersion,
+    prependCounter,
+    lastPrependCount,
+    isLoading,
+    errorMessage,
+    computedIndicatorPlots,
+    wsConnected
+  } = runtime;
 
   const [hoveredOHLC, setHoveredOHLC] = useState<Bar | null>(null);
   const [countdown, setCountdown] = useState('');
@@ -142,6 +156,9 @@ export const ChartContainer: React.FC<{
 
     const unsubscribeRange = engine.onVisibleRangeChange((range) => {
       onVisibleRangeBroadcast(pane.id, range);
+      if (range && range.from < 25) {
+        loadOlderHistory(pane.id);
+      }
     });
 
     const unsubscribeDrawing = engine.onDrawingChange((count) => {
@@ -210,6 +227,8 @@ export const ChartContainer: React.FC<{
       localEngineRef.current.loadDrawingsForSymbol(pane.symbol, pane.interval);
       if (pane.range) {
         localEngineRef.current.zoomToRangePreset(pane.range);
+      } else if (bars.length > 400) {
+        localEngineRef.current.zoomRecentBars(320);
       } else {
         localEngineRef.current.fitContent();
       }
@@ -217,6 +236,13 @@ export const ChartContainer: React.FC<{
       localEngineRef.current.setData([]);
     }
   }, [pane.symbol, pane.interval, historyVersion]);
+
+  // Smoothly prepend older history loaded while panning left without losing viewport
+  useEffect(() => {
+    if (prependCounter > 0 && lastPrependCount > 0 && localEngineRef.current && bars.length > 0) {
+      localEngineRef.current.prependHistoricalData(bars, lastPrependCount);
+    }
+  }, [prependCounter]);
 
   // Bar close countdown ticker
   useEffect(() => {

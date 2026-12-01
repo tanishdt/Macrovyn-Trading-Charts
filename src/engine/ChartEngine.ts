@@ -18,11 +18,13 @@ export interface ChartEngine {
   resize(width: number, height: number): void;
   setTheme(theme: Theme): void;
   setData(bars: Bar[]): void;
+  prependHistoricalData(allBars: Bar[], addedCount: number): void;
   updateBar(bar: Bar): void;
   setChartType(type: ChartType): void;
   setScaleMode(mode: ScaleMode, invert?: boolean): void;
   setTimeframe(interval: string): void;
   fitContent(): void;
+  zoomRecentBars(barCount?: number): void;
   scrollToRealtime(): void;
   zoomToRangePreset(range: RangePreset): void;
   jumpToDate(timestampSec: number): boolean;

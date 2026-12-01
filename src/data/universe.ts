@@ -1,10 +1,13 @@
 import { SymbolInfo } from '@/types';
 
 export const MACROVYN_UNIVERSE: SymbolInfo[] = [
-  // --- Major Crypto Assets (Direct Free Exchange: Binance Public REST & WebSocket) ---
-  { symbol: 'BTCUSDT', name: 'Bitcoin', category: 'crypto', exchange: 'Binance', currency: 'USDT', description: 'Direct Binance Spot & Live WebSocket Stream' },
-  { symbol: 'ETHUSDT', name: 'Ethereum', category: 'crypto', exchange: 'Binance', currency: 'USDT', description: 'Direct Binance Spot & Live WebSocket Stream' },
+  // --- Major Crypto Assets (Direct Free Exchange: Binance Public REST & WebSocket + Pre-2017 BTC Backfill) ---
+  { symbol: 'BTCUSDT', name: 'Bitcoin / USDT', category: 'crypto', exchange: 'Binance', currency: 'USDT', description: 'Complete BTC History (2010-Present) + Live WebSocket' },
+  { symbol: 'BTCUSD', name: 'Bitcoin / US Dollar', category: 'crypto', exchange: 'Bitstamp / Binance', currency: 'USD', description: 'Complete BTC History (2010-Present) + Live Stream' },
+  { symbol: 'ETHUSDT', name: 'Ethereum / USDT', category: 'crypto', exchange: 'Binance', currency: 'USDT', description: 'Direct Binance Spot & Live WebSocket Stream' },
+  { symbol: 'ETHUSD', name: 'Ethereum / US Dollar', category: 'crypto', exchange: 'Binance / Yahoo', currency: 'USD', description: 'Ethereum Dollar Pair & Live Stream' },
   { symbol: 'SOLUSDT', name: 'Solana', category: 'crypto', exchange: 'Binance', currency: 'USDT', description: 'Direct Binance Spot & Live WebSocket Stream' },
+  { symbol: 'SOLUSD', name: 'Solana / US Dollar', category: 'crypto', exchange: 'Binance / Yahoo', currency: 'USD', description: 'Solana Dollar Pair & Live Stream' },
   { symbol: 'BNBUSDT', name: 'BNB', category: 'crypto', exchange: 'Binance', currency: 'USDT', description: 'Direct Binance Spot & Live WebSocket Stream' },
   { symbol: 'XRPUSDT', name: 'XRP', category: 'crypto', exchange: 'Binance', currency: 'USDT', description: 'Direct Binance Spot & Live WebSocket Stream' },
   { symbol: 'ADAUSDT', name: 'Cardano', category: 'crypto', exchange: 'Binance', currency: 'USDT', description: 'Direct Binance Spot & Live WebSocket Stream' },
@@ -89,8 +92,25 @@ export function getSymbolInfo(symbol: string): SymbolInfo {
     return { symbol, name: symbol, category: 'expression', exchange: 'Spread', currency: 'Ratio' };
   }
   const upper = symbol.toUpperCase();
-  if (upper.endsWith('USDT') || upper.endsWith('USDC') || upper.endsWith('FDUSD') || upper.endsWith('BTC')) {
-    return { symbol: upper, name: upper, category: 'crypto', exchange: 'Binance', currency: upper.endsWith('BTC') ? 'BTC' : 'USDT' };
+  if (
+    upper.endsWith('USDT') ||
+    upper.endsWith('USDC') ||
+    upper.endsWith('FDUSD') ||
+    upper.endsWith('BTC') ||
+    upper === 'BTCUSD' ||
+    upper === 'ETHUSD' ||
+    upper === 'SOLUSD' ||
+    upper === 'XAUUSD' ||
+    upper === 'XAGUSD' ||
+    upper === 'PAXGUSD'
+  ) {
+    return {
+      symbol: upper,
+      name: upper,
+      category: 'crypto',
+      exchange: upper.endsWith('USD') ? 'Exchange / Backfill' : 'Binance',
+      currency: upper.endsWith('BTC') ? 'BTC' : upper.endsWith('USD') ? 'USD' : 'USDT'
+    };
   }
   if (upper.startsWith('FRED:')) {
     return { symbol: upper, name: upper, category: 'macro', exchange: 'FRED', currency: 'Value' };

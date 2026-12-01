@@ -5,6 +5,7 @@ import { YahooProxyProvider } from './YahooProxyProvider';
 import { FredProvider } from './FredProvider';
 import { MACROVYN_UNIVERSE, findSymbols } from './universe';
 import { isExpression, extractSymbolsFromExpression, evaluateExpressionBars } from '@/utils/expressionParser';
+import { normalizeAndDedupeBars } from '@/utils/barResampler';
 
 export type { LiveTickerQuote };
 
@@ -162,6 +163,39 @@ class DataService {
     }
 
     throw new Error(`Live Data Unavailable: ${cleanSymbol} (${lastError ? lastError.message : 'All sources failed'})`);
+  }
+
+  /**
+   * Fetches older historical candles strictly before `beforeTimeSec` for seamless pan-left backfill.
+   */
+  async fetchOlderHistory(symbol: string, interval: Timeframe, beforeTimeSec: number): Promise<Bar[]> {
+    const cleanSymbol = symbol.trim().toUpperCase();
+
+    if (isExpression(cleanSymbol)) {
+      const subSymbols = extractSymbolsFromExpression(cleanSymbol);
+      const seriesMap: Record<string, Bar[]> = {};
+      await Promise.all(
+        subSymbols.map(async (sub) => {
+          const older = await this.fetchOlderHistory(sub, interval, beforeTimeSec);
+          seriesMap[sub] = older;
+        })
+      );
+      if (Object.values(seriesMap).some(arr => arr.length === 0)) {
+        return [];
+      }
+      return evaluateExpressionBars(cleanSymbol, seriesMap);
+    }
+
+    if (this.binance.supports(cleanSymbol) && this.binance.fetchOlderHistory) {
+      try {
+        const older = await this.binance.fetchOlderHistory(cleanSymbol, interval, beforeTimeSec);
+        return normalizeAndDedupeBars(older.filter(b => b.time < beforeTimeSec));
+      } catch {
+        return [];
+      }
+    }
+
+    return [];
   }
 
   async fetchWatchlistQuotes(symbols: string[]): Promise<Record<string, LiveTickerQuote>> {

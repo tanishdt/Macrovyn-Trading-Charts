@@ -21,6 +21,7 @@ import { dataService, LiveTickerQuote } from '@/data/DataService';
 import { INDICATOR_REGISTRY } from '@/indicators/registry';
 import { computeIndicatorAsync } from '@/workers/indicatorWorkerClient';
 import { idbGet, idbSet } from '@/utils/storage';
+import { normalizeAndDedupeBars } from '@/utils/barResampler';
 
 const OVERLAY_PALETTE = ['#fbbf24', '#60a5fa', '#c084fc', '#fb7185', '#34d399', '#f97316'];
 const activeFetchTokens = new Map<string, number>();
@@ -36,6 +37,10 @@ interface ReplayState {
 export interface PaneRuntimeData {
   bars: Bar[];
   historyVersion: number;
+  prependCounter: number;
+  lastPrependCount: number;
+  hasMoreOlderHistory: boolean;
+  isLoadingOlderHistory: boolean;
   isLoading: boolean;
   errorMessage: string | null;
   wsConnected: boolean;
@@ -131,6 +136,7 @@ interface ChartStoreState {
   applyLiveTick: (tick: Bar, paneId?: string) => void;
 
   loadChartData: (paneId?: string) => Promise<void>;
+  loadOlderHistory: (paneId?: string) => Promise<void>;
   refreshWatchlistQuotes: () => Promise<void>;
   setActiveWatchlistId: (id: string) => void;
   addSymbolToWatchlist: (symbol: string, name?: string) => void;
@@ -311,6 +317,10 @@ function syncActivePaneMirrors(
   const runtime = state.paneData[active.id] || {
     bars: [],
     historyVersion: 0,
+    prependCounter: 0,
+    lastPrependCount: 0,
+    hasMoreOlderHistory: true,
+    isLoadingOlderHistory: false,
     isLoading: false,
     errorMessage: null,
     wsConnected: false,
@@ -359,6 +369,10 @@ export const useChartStore = create<ChartStoreState>((set, get) => {
   const defaultRuntime: PaneRuntimeData = {
     bars: [],
     historyVersion: 0,
+    prependCounter: 0,
+    lastPrependCount: 0,
+    hasMoreOlderHistory: true,
+    isLoadingOlderHistory: false,
     isLoading: false,
     errorMessage: null,
     wsConnected: false,
@@ -566,7 +580,6 @@ export const useChartStore = create<ChartStoreState>((set, get) => {
 
     setRange: async (range: RangePreset) => {
       updateActivePane(p => ({ ...p, range }));
-      await get().loadChartData(get().activePaneId);
     },
 
     setChartType: (chartType: ChartType) => {
@@ -675,6 +688,10 @@ export const useChartStore = create<ChartStoreState>((set, get) => {
           [targetId]: {
             ...cur,
             bars: [],
+            prependCounter: 0,
+            lastPrependCount: 0,
+            hasMoreOlderHistory: true,
+            isLoadingOlderHistory: false,
             lastTick: null,
             computedIndicatorPlots: {},
             isLoading: true,
@@ -758,6 +775,102 @@ export const useChartStore = create<ChartStoreState>((set, get) => {
             ...syncActivePaneMirrors({ panes: state.panes, activePaneId: state.activePaneId, paneData: nextPaneData })
           };
         });
+      }
+    },
+
+    loadOlderHistory: async (paneId?: string) => {
+      const targetId = paneId || get().activePaneId;
+      const pane = get().panes.find(p => p.id === targetId);
+      const curRuntime = get().paneData[targetId];
+      if (!pane || !curRuntime || curRuntime.isLoading || curRuntime.isLoadingOlderHistory || !curRuntime.hasMoreOlderHistory) {
+        return;
+      }
+      if (curRuntime.bars.length === 0) return;
+
+      const oldestTime = curRuntime.bars[0].time;
+      const expectedToken = activeFetchTokens.get(targetId);
+
+      set(state => ({
+        paneData: {
+          ...state.paneData,
+          [targetId]: { ...state.paneData[targetId], isLoadingOlderHistory: true }
+        }
+      }));
+
+      try {
+        const olderBars = await dataService.fetchOlderHistory(pane.symbol, pane.interval, oldestTime);
+        if (activeFetchTokens.get(targetId) !== expectedToken) return;
+
+        const latestRuntime = get().paneData[targetId];
+        if (!latestRuntime) return;
+
+        if (!olderBars || olderBars.length === 0) {
+          set(state => ({
+            paneData: {
+              ...state.paneData,
+              [targetId]: {
+                ...state.paneData[targetId],
+                hasMoreOlderHistory: false,
+                isLoadingOlderHistory: false
+              }
+            }
+          }));
+          return;
+        }
+
+        const merged = normalizeAndDedupeBars([...olderBars, ...latestRuntime.bars]);
+        const addedCount = merged.length - latestRuntime.bars.length;
+        if (addedCount <= 0) {
+          set(state => ({
+            paneData: {
+              ...state.paneData,
+              [targetId]: {
+                ...state.paneData[targetId],
+                hasMoreOlderHistory: false,
+                isLoadingOlderHistory: false
+              }
+            }
+          }));
+          return;
+        }
+
+        const latestPane = get().panes.find(p => p.id === targetId) || pane;
+        const computedPlots: Record<string, Record<string, any[]>> = {};
+        await Promise.all(
+          latestPane.indicators.map(async (ind) => {
+            if (ind.visible) {
+              computedPlots[ind.id] = await computeIndicatorAsync(ind.type, merged, ind.params);
+            }
+          })
+        );
+
+        if (activeFetchTokens.get(targetId) !== expectedToken) return;
+
+        set(state => {
+          const cur = state.paneData[targetId] || defaultRuntime;
+          const nextPaneData = {
+            ...state.paneData,
+            [targetId]: {
+              ...cur,
+              bars: merged,
+              prependCounter: (cur.prependCounter || 0) + 1,
+              lastPrependCount: addedCount,
+              isLoadingOlderHistory: false,
+              computedIndicatorPlots: computedPlots
+            }
+          };
+          return {
+            paneData: nextPaneData,
+            ...syncActivePaneMirrors({ panes: state.panes, activePaneId: state.activePaneId, paneData: nextPaneData })
+          };
+        });
+      } catch {
+        set(state => ({
+          paneData: {
+            ...state.paneData,
+            [targetId]: { ...state.paneData[targetId], isLoadingOlderHistory: false }
+          }
+        }));
       }
     },
 

@@ -148,7 +148,7 @@ export class LwcChartEngine implements ChartEngine {
         secondsVisible: false,
         rightOffset: 12,
         barSpacing: 8,
-        minBarSpacing: 1
+        minBarSpacing: 0.05
       },
       rightPriceScale: {
         borderColor: palette.borderColor,
@@ -557,7 +557,7 @@ export class LwcChartEngine implements ChartEngine {
     }));
   }
 
-  private feedDataToSeries(): void {
+  private feedDataToSeries(resetAutoScale = true): void {
     if (!this.mainSeries) return;
     if (this.rawBars.length === 0) {
       this.mainSeries.setData([]);
@@ -566,14 +566,44 @@ export class LwcChartEngine implements ChartEngine {
     this.mainSeries.applyOptions({ priceFormat: this.getPriceFormatOptions() });
     const formatted = this.transformBarsForSeries(this.rawBars, this.currentChartType);
     this.mainSeries.setData(formatted);
-    if (this.chart) {
+    if (this.chart && resetAutoScale) {
       this.chart.priceScale('right').applyOptions({ autoScale: true });
     }
   }
 
   setData(bars: Bar[]): void {
     this.rawBars = bars;
-    this.feedDataToSeries();
+    this.feedDataToSeries(true);
+  }
+
+  prependHistoricalData(allBars: Bar[], addedCount: number): void {
+    if (!this.chart || !this.mainSeries || addedCount <= 0) return;
+    const prevRange = this.chart.timeScale().getVisibleLogicalRange();
+    this.rawBars = allBars;
+    this.isSyncingRange = true;
+    try {
+      this.feedDataToSeries(false);
+      if (prevRange) {
+        this.chart.timeScale().setVisibleLogicalRange({
+          from: prevRange.from + addedCount,
+          to: prevRange.to + addedCount
+        });
+      }
+    } finally {
+      this.isSyncingRange = false;
+    }
+  }
+
+  zoomRecentBars(barCount = 320): void {
+    if (!this.chart || this.rawBars.length === 0) return;
+    if (this.rawBars.length <= barCount) {
+      this.chart.timeScale().fitContent();
+      return;
+    }
+    this.chart.timeScale().setVisibleLogicalRange({
+      from: this.rawBars.length - barCount,
+      to: this.rawBars.length + 10
+    });
   }
 
   updateBar(bar: Bar): void {

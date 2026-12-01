@@ -10,7 +10,9 @@ export const onRequest = async (context: any) => {
   const url = new URL(context.request.url);
   const symbol = url.searchParams.get('symbol');
   const interval = url.searchParams.get('interval') || '1d';
-  const range = url.searchParams.get('range') || '1y';
+  const range = url.searchParams.get('range') || 'max';
+  const period1 = url.searchParams.get('period1');
+  const period2 = url.searchParams.get('period2');
 
   if (!symbol) {
     return new Response(JSON.stringify({ error: 'Missing symbol parameter' }), {
@@ -32,7 +34,7 @@ export const onRequest = async (context: any) => {
     const pair = symbol.replace('ECB:', '').trim().toUpperCase();
     // Format: EURUSD -> EXR/D.USD.EUR.SP00.A, EURINR -> EXR/D.INR.EUR.SP00.A
     const quoteCurrency = pair.replace(/^EUR/, '') || 'USD';
-    const ecbUrl = `https://data-api.ecb.europa.eu/service/data/EXR/D.${encodeURIComponent(quoteCurrency)}.EUR.SP00.A?lastNObservations=1000&format=csvdata`;
+    const ecbUrl = `https://data-api.ecb.europa.eu/service/data/EXR/D.${encodeURIComponent(quoteCurrency)}.EUR.SP00.A?format=csvdata`;
 
     try {
       const res = await fetch(ecbUrl, {
@@ -135,7 +137,11 @@ export const onRequest = async (context: any) => {
   }
 
   // 3. Delayed Equity/Index Market Proxy
-  const yahooUrl = `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(symbol)}?interval=${encodeURIComponent(interval)}&range=${encodeURIComponent(range)}&includePrePost=false`;
+  const queryWindow =
+    period1 !== null && period2 !== null && /^-?\d+$/.test(period1) && /^\d+$/.test(period2)
+      ? `period1=${encodeURIComponent(period1)}&period2=${encodeURIComponent(period2)}`
+      : `range=${encodeURIComponent(range)}`;
+  const yahooUrl = `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(symbol)}?interval=${encodeURIComponent(interval)}&${queryWindow}&includePrePost=false`;
 
   try {
     const yahooRes = await fetch(yahooUrl, {
@@ -146,7 +152,7 @@ export const onRequest = async (context: any) => {
     });
 
     if (!yahooRes.ok) {
-      const fallbackUrl = `https://query2.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(symbol)}?interval=${encodeURIComponent(interval)}&range=${encodeURIComponent(range)}&includePrePost=false`;
+      const fallbackUrl = `https://query2.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(symbol)}?interval=${encodeURIComponent(interval)}&${queryWindow}&includePrePost=false`;
       const fallbackRes = await fetch(fallbackUrl, {
         headers: {
           'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36',

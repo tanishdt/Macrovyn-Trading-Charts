@@ -22,23 +22,17 @@ import {
   Redo2
 } from 'lucide-react';
 import { useChartStore } from '@/store/useChartStore';
-import { Timeframe, ChartType, LayoutGridMode } from '@/types';
+import { Timeframe, LayoutGridMode } from '@/types';
+import { CHART_TYPE_OPTIONS } from '@/utils/chartTypes';
 
 const PRIMARY_TIMEFRAMES: Timeframe[] = ['1m', '5m', '15m', '1h', '4h', '1D', '1W'];
 const EXTRA_TIMEFRAMES: Timeframe[] = ['3m', '30m', '2h', '1M'];
 
-const CHART_TYPES: { id: ChartType; label: string; icon: any }[] = [
-  { id: 'candlestick', label: 'Candles', icon: CandlestickChart },
-  { id: 'hollow', label: 'Hollow Candles', icon: CandlestickChart },
-  { id: 'volume-candles', label: 'Volume Candles', icon: CandlestickChart },
-  { id: 'bar', label: 'OHLC Bars', icon: BarChart2 },
-  { id: 'line', label: 'Line', icon: LineChart },
-  { id: 'line-markers', label: 'Line with Markers', icon: LineChart },
-  { id: 'step', label: 'Step Line', icon: LineChart },
-  { id: 'area', label: 'Area', icon: LineChart },
-  { id: 'baseline', label: 'Baseline', icon: LineChart },
-  { id: 'heikin-ashi', label: 'Heikin Ashi', icon: CandlestickChart }
-];
+const CHART_TYPES = CHART_TYPE_OPTIONS.map((opt) => ({
+  id: opt.id,
+  label: opt.label,
+  icon: opt.iconKey === 'bars' ? BarChart2 : opt.iconKey === 'line' ? LineChart : CandlestickChart
+}));
 
 const LAYOUT_OPTIONS: { id: LayoutGridMode; label: string }[] = [
   { id: '1', label: '1 Chart (Single)' },

@@ -40,7 +40,13 @@ export interface ChartEngine {
   updateIndicator(id: string, plotData: Record<string, any[]>): void;
 
   // Comparison / Layer Overlays
-  addCompareOverlay(symbol: string, bars: Bar[], mode: CompareLayerMode, color?: string): void;
+  addCompareOverlay(
+    symbol: string,
+    bars: Bar[],
+    mode: CompareLayerMode,
+    color?: string,
+    chartType?: ChartType
+  ): void;
   removeCompareSymbol(symbol: string): void;
 
   // Price Alert Lines

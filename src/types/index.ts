@@ -30,6 +30,8 @@ export type CompareLayerMode = 'percentage' | 'overlay';
 export interface CompareOverlay {
   symbol: string;
   mode: CompareLayerMode;
+  chartType?: ChartType;
+  visible?: boolean;
   color: string;
 }
 

@@ -70,6 +70,7 @@ interface ChartStoreState {
   indicators: IndicatorConfig[];
   computedIndicatorPlots: Record<string, Record<string, any[]>>;
   compareSymbols: string[];
+  compareOverlays: CompareOverlay[];
 
   // Drawings & Tools
   activeDrawingTool: string | null;
@@ -139,7 +140,11 @@ interface ChartStoreState {
   updateIndicatorParams: (instanceId: string, params: Record<string, any>, styles?: Record<string, any>) => Promise<void>;
   toggleIndicatorVisibility: (instanceId: string) => Promise<void>;
 
-  addCompareLayer: (symbol: string, mode?: CompareLayerMode) => void;
+  addCompareLayer: (symbol: string, mode?: CompareLayerMode, chartType?: ChartType) => void;
+  updateCompareOverlay: (
+    symbol: string,
+    patch: Partial<Pick<CompareOverlay, 'chartType' | 'mode' | 'color' | 'visible'>>
+  ) => void;
   addCompareSymbol: (symbol: string) => void;
   removeCompareSymbol: (symbol: string) => void;
 
@@ -322,6 +327,7 @@ function syncActivePaneMirrors(
     invertScale: active.invertScale,
     indicators: active.indicators,
     compareSymbols: active.compareOverlays.map(o => o.symbol),
+    compareOverlays: active.compareOverlays,
     bars: runtime.bars,
     isLoading: runtime.isLoading,
     errorMessage: runtime.errorMessage,
@@ -396,6 +402,7 @@ export const useChartStore = create<ChartStoreState>((set, get) => {
     indicators: defaultPane.indicators,
     computedIndicatorPlots: {},
     compareSymbols: [],
+    compareOverlays: [],
 
     activeDrawingTool: null,
     magnetMode: 'off',
@@ -933,16 +940,29 @@ export const useChartStore = create<ChartStoreState>((set, get) => {
       });
     },
 
-    addCompareLayer: (symbol: string, mode: CompareLayerMode = 'percentage') => {
+    addCompareLayer: (symbol: string, mode: CompareLayerMode = 'percentage', chartType: ChartType = 'line') => {
       const clean = symbol.trim().toUpperCase();
       updateActivePane(p => {
         if (clean === p.symbol.toUpperCase()) return p;
         const filtered = p.compareOverlays.filter(o => o.symbol !== clean);
         const color = OVERLAY_PALETTE[filtered.length % OVERLAY_PALETTE.length];
-        const nextOverlay: CompareOverlay = { symbol: clean, mode, color };
+        const nextOverlay: CompareOverlay = { symbol: clean, mode, chartType, visible: true, color };
         return { ...p, compareOverlays: [...filtered, nextOverlay] };
       });
-      get().pushToast(`Added ${clean} as ${mode === 'overlay' ? 'Left Axis Layer' : 'Compare % Layer'}`, 'success');
+      get().pushToast(
+        `Added ${clean} as ${mode === 'overlay' ? 'Left Axis' : 'Compare %'} (${chartType})`,
+        'success'
+      );
+    },
+
+    updateCompareOverlay: (symbol, patch) => {
+      const clean = symbol.trim().toUpperCase();
+      updateActivePane(p => ({
+        ...p,
+        compareOverlays: p.compareOverlays.map(o =>
+          o.symbol.toUpperCase() === clean ? { ...o, ...patch } : o
+        )
+      }));
     },
 
     addCompareSymbol: (symbol: string) => {

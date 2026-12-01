@@ -30,6 +30,7 @@ import {
   RangePreset
 } from '@/types';
 import { getPricePrecision } from '@/data/universe';
+import { hexToRgba } from '@/utils/chartTypes';
 import { ChartEngine, InstantDrawingKind } from './ChartEngine';
 
 const THEME_OPTIONS: Record<Theme, {
@@ -86,7 +87,10 @@ export class LwcChartEngine implements ChartEngine {
   private indicatorSeries = new Map<string, ISeriesApi<SeriesType>[]>();
 
   // Compare / Layer overlays & Alerts
-  private compareSeriesMap = new Map<string, { series: ISeriesApi<SeriesType>; mode: CompareLayerMode }>();
+  private compareSeriesMap = new Map<
+    string,
+    { series: ISeriesApi<SeriesType>; mode: CompareLayerMode; scaleId: string }
+  >();
   private alertPriceLines: IPriceLine[] = [];
 
   // Drawing undo/redo stack & listeners
@@ -247,6 +251,126 @@ export class LwcChartEngine implements ChartEngine {
     return { type: 'price' as const, precision, minMove };
   }
 
+  private buildSeriesByType(
+    type: ChartType,
+    opts: {
+      priceScaleId: string;
+      priceFormat: { type: 'price'; precision: number; minMove: number };
+      upColor: string;
+      downColor: string;
+      lineColor: string;
+      baseValue: number;
+      title?: string;
+    }
+  ): ISeriesApi<SeriesType> {
+    if (!this.chart) {
+      throw new Error('Chart not mounted');
+    }
+
+    const common = {
+      priceScaleId: opts.priceScaleId,
+      priceFormat: opts.priceFormat,
+      ...(opts.title ? { title: opts.title, priceLineVisible: false, lastValueVisible: true } : {})
+    };
+
+    switch (type) {
+      case 'candlestick':
+        return this.chart.addSeries(CandlestickSeries, {
+          ...common,
+          upColor: opts.upColor,
+          downColor: opts.downColor,
+          borderVisible: false,
+          wickUpColor: opts.upColor,
+          wickDownColor: opts.downColor
+        }, 0);
+
+      case 'volume-candles':
+        return this.chart.addSeries(CandlestickSeries, {
+          ...common,
+          upColor: opts.upColor,
+          downColor: opts.downColor,
+          borderVisible: true,
+          borderUpColor: opts.upColor,
+          borderDownColor: opts.downColor,
+          wickUpColor: opts.upColor,
+          wickDownColor: opts.downColor
+        }, 0);
+
+      case 'hollow':
+        return this.chart.addSeries(CandlestickSeries, {
+          ...common,
+          upColor: 'transparent',
+          downColor: opts.downColor,
+          borderUpColor: opts.upColor,
+          borderDownColor: opts.downColor,
+          wickUpColor: opts.upColor,
+          wickDownColor: opts.downColor
+        }, 0);
+
+      case 'bar':
+        return this.chart.addSeries(BarSeries, {
+          ...common,
+          upColor: opts.upColor,
+          downColor: opts.downColor
+        }, 0);
+
+      case 'line':
+        return this.chart.addSeries(LineSeries, {
+          ...common,
+          color: opts.lineColor,
+          lineWidth: 2
+        }, 0);
+
+      case 'line-markers':
+        return this.chart.addSeries(LineSeries, {
+          ...common,
+          color: opts.lineColor,
+          lineWidth: 2,
+          pointMarkersVisible: true
+        }, 0);
+
+      case 'step':
+        return this.chart.addSeries(LineSeries, {
+          ...common,
+          color: opts.lineColor,
+          lineWidth: 2,
+          lineType: LineType.WithSteps
+        }, 0);
+
+      case 'area':
+        return this.chart.addSeries(AreaSeries, {
+          ...common,
+          topColor: hexToRgba(opts.lineColor, 0.35),
+          bottomColor: hexToRgba(opts.lineColor, 0.0),
+          lineColor: opts.lineColor,
+          lineWidth: 2
+        }, 0);
+
+      case 'baseline':
+        return this.chart.addSeries(BaselineSeries, {
+          ...common,
+          baseValue: { type: 'price', price: opts.baseValue },
+          topLineColor: opts.upColor,
+          topFillColor1: hexToRgba(opts.upColor, 0.28),
+          topFillColor2: hexToRgba(opts.upColor, 0.04),
+          bottomLineColor: opts.downColor,
+          bottomFillColor1: hexToRgba(opts.downColor, 0.04),
+          bottomFillColor2: hexToRgba(opts.downColor, 0.28)
+        }, 0);
+
+      case 'heikin-ashi':
+      default:
+        return this.chart.addSeries(CandlestickSeries, {
+          ...common,
+          upColor: opts.upColor,
+          downColor: opts.downColor,
+          borderVisible: false,
+          wickUpColor: opts.upColor,
+          wickDownColor: opts.downColor
+        }, 0);
+    }
+  }
+
   private createMainSeries(type: ChartType): void {
     if (!this.chart) return;
 
@@ -258,115 +382,16 @@ export class LwcChartEngine implements ChartEngine {
 
     this.currentChartType = type;
     const priceFormat = this.getPriceFormatOptions();
+    const baseValue = this.rawBars.length > 0 ? this.rawBars[0].close : 0;
 
-    switch (type) {
-      case 'candlestick':
-        this.mainSeries = this.chart.addSeries(CandlestickSeries, {
-          upColor: '#00dc82',
-          downColor: '#ff4d4d',
-          borderVisible: false,
-          wickUpColor: '#00dc82',
-          wickDownColor: '#ff4d4d',
-          priceFormat
-        }, 0);
-        break;
-
-      case 'volume-candles':
-        this.mainSeries = this.chart.addSeries(CandlestickSeries, {
-          upColor: '#00dc82',
-          downColor: '#ff4d4d',
-          borderVisible: true,
-          borderUpColor: '#00f59b',
-          borderDownColor: '#ff3b5c',
-          wickUpColor: '#00dc82',
-          wickDownColor: '#ff4d4d',
-          priceFormat
-        }, 0);
-        break;
-
-      case 'hollow':
-        this.mainSeries = this.chart.addSeries(CandlestickSeries, {
-          upColor: 'transparent',
-          downColor: '#ff4d4d',
-          borderUpColor: '#00dc82',
-          borderDownColor: '#ff4d4d',
-          wickUpColor: '#00dc82',
-          wickDownColor: '#ff4d4d',
-          priceFormat
-        }, 0);
-        break;
-
-      case 'bar':
-        this.mainSeries = this.chart.addSeries(BarSeries, {
-          upColor: '#00dc82',
-          downColor: '#ff4d4d',
-          priceFormat
-        }, 0);
-        break;
-
-      case 'line':
-        this.mainSeries = this.chart.addSeries(LineSeries, {
-          color: '#00dc82',
-          lineWidth: 2,
-          priceFormat
-        }, 0);
-        break;
-
-      case 'line-markers':
-        this.mainSeries = this.chart.addSeries(LineSeries, {
-          color: '#00dc82',
-          lineWidth: 2,
-          pointMarkersVisible: true,
-          priceFormat
-        }, 0);
-        break;
-
-      case 'step':
-        this.mainSeries = this.chart.addSeries(LineSeries, {
-          color: '#00dc82',
-          lineWidth: 2,
-          lineType: LineType.WithSteps,
-          priceFormat
-        }, 0);
-        break;
-
-      case 'area':
-        this.mainSeries = this.chart.addSeries(AreaSeries, {
-          topColor: 'rgba(0, 220, 130, 0.35)',
-          bottomColor: 'rgba(0, 220, 130, 0.0)',
-          lineColor: '#00dc82',
-          lineWidth: 2,
-          priceFormat
-        }, 0);
-        break;
-
-      case 'baseline': {
-        const baseVal = this.rawBars.length > 0 ? this.rawBars[0].close : 0;
-        this.mainSeries = this.chart.addSeries(BaselineSeries, {
-          baseValue: { type: 'price', price: baseVal },
-          topLineColor: '#00dc82',
-          topFillColor1: 'rgba(0, 220, 130, 0.28)',
-          topFillColor2: 'rgba(0, 220, 130, 0.04)',
-          bottomLineColor: '#ff4d4d',
-          bottomFillColor1: 'rgba(255, 77, 77, 0.04)',
-          bottomFillColor2: 'rgba(255, 77, 77, 0.28)',
-          priceFormat
-        }, 0);
-        break;
-      }
-
-      case 'heikin-ashi':
-      default:
-        this.mainSeries = this.chart.addSeries(CandlestickSeries, {
-          upColor: '#00dc82',
-          downColor: '#ff4d4d',
-          borderVisible: false,
-          wickUpColor: '#00dc82',
-          wickDownColor: '#ff4d4d',
-          priceFormat
-        }, 0);
-        break;
-    }
+    this.mainSeries = this.buildSeriesByType(type, {
+      priceScaleId: 'right',
+      priceFormat,
+      upColor: '#00dc82',
+      downColor: '#ff4d4d',
+      lineColor: '#00dc82',
+      baseValue
+    });
 
     if (this.rawBars.length > 0) {
       this.feedDataToSeries();
@@ -460,10 +485,10 @@ export class LwcChartEngine implements ChartEngine {
     }
   }
 
-  private transformBarsForSeries(bars: Bar[]): any[] {
+  private transformBarsForSeries(bars: Bar[], chartType: ChartType = this.currentChartType, upAccent = '#00dc82', downAccent = '#ff4d4d'): any[] {
     if (bars.length === 0) return [];
 
-    if (this.currentChartType === 'heikin-ashi') {
+    if (chartType === 'heikin-ashi') {
       const haBars: any[] = [];
       let prevHAOpen = bars[0].open;
       let prevHAClose = bars[0].close;
@@ -489,16 +514,16 @@ export class LwcChartEngine implements ChartEngine {
       return haBars;
     }
 
-    if (this.currentChartType === 'volume-candles') {
+    if (chartType === 'volume-candles') {
       const vols = bars.map(b => b.volume || 0).filter(v => v > 0);
       const avgVol = vols.length > 0 ? vols.reduce((a, b) => a + b, 0) / vols.length : 1;
 
       return bars.map(b => {
         const ratio = avgVol > 0 ? (b.volume || 0) / avgVol : 1;
         const isUp = b.close >= b.open;
-        let color = isUp ? '#00dc82' : '#ff4d4d';
-        if (ratio >= 1.5) color = isUp ? '#00ffaa' : '#ff1f4c';
-        else if (ratio <= 0.5) color = isUp ? 'rgba(0, 220, 130, 0.35)' : 'rgba(255, 77, 77, 0.35)';
+        let color = isUp ? upAccent : downAccent;
+        if (ratio >= 1.5) color = isUp ? upAccent : downAccent;
+        else if (ratio <= 0.5) color = hexToRgba(isUp ? upAccent : downAccent, 0.35);
 
         return {
           time: b.time,
@@ -514,11 +539,11 @@ export class LwcChartEngine implements ChartEngine {
     }
 
     if (
-      this.currentChartType === 'line' ||
-      this.currentChartType === 'line-markers' ||
-      this.currentChartType === 'step' ||
-      this.currentChartType === 'area' ||
-      this.currentChartType === 'baseline'
+      chartType === 'line' ||
+      chartType === 'line-markers' ||
+      chartType === 'step' ||
+      chartType === 'area' ||
+      chartType === 'baseline'
     ) {
       return bars.map(b => ({ time: b.time, value: b.close }));
     }
@@ -539,7 +564,7 @@ export class LwcChartEngine implements ChartEngine {
       return;
     }
     this.mainSeries.applyOptions({ priceFormat: this.getPriceFormatOptions() });
-    const formatted = this.transformBarsForSeries(this.rawBars);
+    const formatted = this.transformBarsForSeries(this.rawBars, this.currentChartType);
     this.mainSeries.setData(formatted);
     if (this.chart) {
       this.chart.priceScale('right').applyOptions({ autoScale: true });
@@ -863,46 +888,42 @@ export class LwcChartEngine implements ChartEngine {
     }
   }
 
-  addCompareOverlay(symbol: string, bars: Bar[], mode: CompareLayerMode, color = '#fbbf24'): void {
+  addCompareOverlay(
+    symbol: string,
+    bars: Bar[],
+    mode: CompareLayerMode,
+    color = '#fbbf24',
+    chartType: ChartType = 'line'
+  ): void {
     if (!this.chart || bars.length === 0) return;
     this.removeCompareSymbol(symbol);
 
     const precision = getPricePrecision(bars[bars.length - 1].close);
     const minMove = Number(Math.pow(10, -precision).toFixed(precision));
+    const priceFormat = { type: 'price' as const, precision, minMove };
 
+    let scaleId = 'right';
     if (mode === 'percentage') {
       this.chart.priceScale('right').applyOptions({ mode: PriceScaleMode.Percentage });
-      const s = this.chart.addSeries(LineSeries, {
-        color,
-        lineWidth: 2,
-        priceScaleId: 'right',
-        lastValueVisible: true,
-        priceLineVisible: false,
-        title: symbol
-      }, 0);
-      s.setData(bars.map(b => ({ time: b.time as any, value: b.close })));
-      this.compareSeriesMap.set(symbol, { series: s, mode });
-      return;
+    } else {
+      const leftTaken = Array.from(this.compareSeriesMap.values()).some(v => v.scaleId === 'left');
+      scaleId = leftTaken ? `overlay_${symbol}` : 'left';
+      if (scaleId === 'left') {
+        this.chart.priceScale('left').applyOptions({ visible: true });
+      }
     }
 
-    // Separate Left Axis / Overlay scale mode
-    const hasLeft = Array.from(this.compareSeriesMap.values()).some(v => v.mode === 'overlay');
-    const scaleId = hasLeft ? `overlay_${symbol}` : 'left';
-    if (scaleId === 'left') {
-      this.chart.priceScale('left').applyOptions({ visible: true });
-    }
-
-    const s = this.chart.addSeries(LineSeries, {
-      color,
-      lineWidth: 2,
+    const s = this.buildSeriesByType(chartType, {
       priceScaleId: scaleId,
-      priceFormat: { type: 'price', precision, minMove },
-      lastValueVisible: true,
-      priceLineVisible: false,
+      priceFormat,
+      upColor: color,
+      downColor: '#fb7185',
+      lineColor: color,
+      baseValue: bars[0].close,
       title: symbol
-    }, 0);
-    s.setData(bars.map(b => ({ time: b.time as any, value: b.close })));
-    this.compareSeriesMap.set(symbol, { series: s, mode });
+    });
+    s.setData(this.transformBarsForSeries(bars, chartType, color, '#fb7185'));
+    this.compareSeriesMap.set(symbol, { series: s, mode, scaleId });
   }
 
   removeCompareSymbol(symbol: string): void {
@@ -918,7 +939,7 @@ export class LwcChartEngine implements ChartEngine {
       if (!hasPct && this.currentScaleMode !== 'percentage') {
         this.setScaleMode(this.currentScaleMode, this.isInverted);
       }
-      const hasLeft = Array.from(this.compareSeriesMap.values()).some(v => v.mode === 'overlay');
+      const hasLeft = Array.from(this.compareSeriesMap.values()).some(v => v.scaleId === 'left');
       if (!hasLeft) {
         this.chart.priceScale('left').applyOptions({ visible: false });
       }

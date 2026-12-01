@@ -3,7 +3,8 @@ import { useChartStore } from '@/store/useChartStore';
 import { LwcChartEngine } from '@/engine/LwcChartEngine';
 import { dataService } from '@/data/DataService';
 import { formatPrice } from '@/data/universe';
-import { Bar, Timeframe, ChartPaneConfig } from '@/types';
+import { Bar, Timeframe, ChartPaneConfig, ChartType } from '@/types';
+import { CHART_TYPE_OPTIONS, getChartTypeShortLabel } from '@/utils/chartTypes';
 import {
   AlertCircle,
   RefreshCw,
@@ -16,7 +17,9 @@ import {
   Trash2,
   Settings,
   Sliders,
-  Bell
+  Bell,
+  ChevronDown,
+  CandlestickChart
 } from 'lucide-react';
 
 const INTERVAL_SECONDS: Record<Timeframe, number> = {
@@ -93,6 +96,7 @@ export const ChartContainer: React.FC<{
     applyLiveTick,
     toggleIndicatorVisibility,
     removeIndicator,
+    updateCompareOverlay,
     removeCompareSymbol,
     setDrawingsCount,
     setSelectedDrawingIds,
@@ -116,9 +120,11 @@ export const ChartContainer: React.FC<{
   const [hoveredOHLC, setHoveredOHLC] = useState<Bar | null>(null);
   const [countdown, setCountdown] = useState('');
   const [contextMenu, setContextMenu] = useState<{ x: number; y: number; price: number } | null>(null);
+  const [openOverlayMenuSym, setOpenOverlayMenuSym] = useState<string | null>(null);
 
   const renderedIndicatorIdsRef = useRef<Set<string>>(new Set());
-  const renderedCompareKeysRef = useRef<Set<string>>(new Set());
+  const renderedCompareSymsRef = useRef<Set<string>>(new Set());
+  const compareBarsCacheRef = useRef<Map<string, Bar[]>>(new Map());
 
   // Mount chart engine once per pane
   useEffect(() => {
@@ -283,27 +289,45 @@ export const ChartContainer: React.FC<{
     renderedIndicatorIdsRef.current = currentIds;
   }, [computedIndicatorPlots, pane.indicators]);
 
-  // Comparison / Layer overlays sync
+  // Comparison / Layer overlays sync (uses cached history so style/type toggles are instant)
   useEffect(() => {
     const engine = localEngineRef.current;
     if (!engine) return;
 
     let cancelled = false;
-    const desiredKeys = new Set(pane.compareOverlays.map(o => `${o.symbol}_${o.mode}`));
+    const visibleSyms = new Set(
+      pane.compareOverlays.filter(o => o.visible !== false).map(o => o.symbol)
+    );
 
-    for (const prevKey of renderedCompareKeysRef.current) {
-      if (!desiredKeys.has(prevKey)) {
-        const sym = prevKey.split('_')[0];
-        engine.removeCompareSymbol(sym);
+    for (const prevSym of renderedCompareSymsRef.current) {
+      if (!visibleSyms.has(prevSym)) {
+        engine.removeCompareSymbol(prevSym);
       }
     }
 
     (async () => {
       for (const overlay of pane.compareOverlays) {
+        if (overlay.visible === false) {
+          engine.removeCompareSymbol(overlay.symbol);
+          continue;
+        }
         try {
-          const cmpBars = await dataService.fetchHistory(overlay.symbol, pane.interval);
+          const cacheKey = `${overlay.symbol}_${pane.interval}`;
+          let cmpBars = compareBarsCacheRef.current.get(cacheKey);
+          if (!cmpBars || cmpBars.length === 0) {
+            cmpBars = await dataService.fetchHistory(overlay.symbol, pane.interval);
+            if (cmpBars.length > 0) {
+              compareBarsCacheRef.current.set(cacheKey, cmpBars);
+            }
+          }
           if (!cancelled && cmpBars.length > 0 && localEngineRef.current) {
-            localEngineRef.current.addCompareOverlay(overlay.symbol, cmpBars, overlay.mode, overlay.color);
+            localEngineRef.current.addCompareOverlay(
+              overlay.symbol,
+              cmpBars,
+              overlay.mode,
+              overlay.color,
+              overlay.chartType || 'line'
+            );
           }
         } catch {
           // ignore
@@ -311,7 +335,7 @@ export const ChartContainer: React.FC<{
       }
     })();
 
-    renderedCompareKeysRef.current = desiredKeys;
+    renderedCompareSymsRef.current = visibleSyms;
     return () => {
       cancelled = true;
     };
@@ -350,7 +374,9 @@ export const ChartContainer: React.FC<{
 
   const selectedDrawing =
     isActive && selectedDrawingIds.length > 0 ? localEngineRef.current?.getSelectedDrawing() : null;
-  const hasLeftAxisOverlay = pane.compareOverlays.some(o => o.mode === 'overlay');
+  const hasLeftAxisOverlay = pane.compareOverlays.some(
+    o => o.mode === 'overlay' && o.visible !== false
+  );
 
   return (
     <div
@@ -358,7 +384,10 @@ export const ChartContainer: React.FC<{
         if (!isActive) setActivePaneId(pane.id);
       }}
       onContextMenu={handleContextMenu}
-      onClick={() => setContextMenu(null)}
+      onClick={() => {
+        setContextMenu(null);
+        setOpenOverlayMenuSym(null);
+      }}
       className={`relative w-full h-full bg-[var(--bg-primary)] text-[var(--text-primary)] overflow-hidden min-w-0 min-h-0 ${
         isMultiPane
           ? isActive
@@ -451,29 +480,138 @@ export const ChartContainer: React.FC<{
         {/* Active Comparison / Overlay Layers */}
         {pane.compareOverlays.length > 0 && (
           <div className="flex flex-wrap items-center gap-1.5 pointer-events-auto">
-            {pane.compareOverlays.map((ov) => (
-              <div
-                key={ov.symbol}
-                className="flex items-center space-x-1.5 px-2 py-0.5 rounded bg-[var(--bg-secondary)] border border-[var(--border-color)] text-[10px] font-mono text-[var(--text-primary)]"
-              >
-                <span className="w-2 h-2 rounded-full" style={{ backgroundColor: ov.color }} />
-                <span>
-                  {ov.symbol} ({ov.mode === 'overlay' ? 'Left Axis' : 'Compare %'})
-                </span>
-                {isActive && (
-                  <button
-                    onClick={() => {
-                      localEngineRef.current?.removeCompareSymbol(ov.symbol);
-                      removeCompareSymbol(ov.symbol);
-                    }}
-                    className="hover:text-[var(--accent-red)] text-[var(--text-muted)]"
-                    title="Remove Layer"
-                  >
-                    <X className="w-3 h-3" />
-                  </button>
-                )}
-              </div>
-            ))}
+            {pane.compareOverlays.map((ov) => {
+              const currentType = ov.chartType || 'line';
+              const isVisible = ov.visible !== false;
+              const isMenuOpen = openOverlayMenuSym === ov.symbol;
+              return (
+                <div
+                  key={ov.symbol}
+                  onClick={(e) => e.stopPropagation()}
+                  className="relative flex items-center space-x-1.5 px-2 py-0.5 rounded bg-[var(--bg-secondary)] border border-[var(--border-color)] text-[10px] font-mono text-[var(--text-primary)]"
+                >
+                  <span className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: ov.color }} />
+                  <span className={isVisible ? '' : 'line-through opacity-50'}>
+                    {ov.symbol} ({ov.mode === 'overlay' ? 'Left Axis' : 'Compare %'})
+                  </span>
+
+                  {isActive && (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => setOpenOverlayMenuSym(isMenuOpen ? null : ov.symbol)}
+                        data-testid={`overlay-style-btn-${ov.symbol}`}
+                        className="flex items-center space-x-0.5 px-1.5 py-0.5 rounded bg-[var(--bg-primary)] hover:bg-[var(--bg-tertiary)] border border-[var(--border-subtle)] text-[var(--accent-green)] transition-colors"
+                        title="Change Comparison Chart Type, Axis & Color"
+                      >
+                        <CandlestickChart className="w-3 h-3" />
+                        <span>{getChartTypeShortLabel(currentType)}</span>
+                        <ChevronDown className="w-2.5 h-2.5" />
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => updateCompareOverlay(ov.symbol, { visible: !isVisible })}
+                        className="hover:text-[var(--text-primary)] text-[var(--text-muted)]"
+                        title={isVisible ? 'Hide Layer' : 'Show Layer'}
+                      >
+                        {isVisible ? <Eye className="w-3 h-3" /> : <EyeOff className="w-3 h-3" />}
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => {
+                          localEngineRef.current?.removeCompareSymbol(ov.symbol);
+                          removeCompareSymbol(ov.symbol);
+                          setOpenOverlayMenuSym(null);
+                        }}
+                        className="hover:text-[var(--accent-red)] text-[var(--text-muted)]"
+                        title="Remove Layer"
+                      >
+                        <X className="w-3 h-3" />
+                      </button>
+                    </>
+                  )}
+
+                  {/* Per-Overlay Style & Chart Type Menu */}
+                  {isMenuOpen && (
+                    <div
+                      data-testid={`overlay-style-menu-${ov.symbol}`}
+                      className="absolute left-0 top-full mt-1 w-56 bg-[var(--bg-secondary)] border border-[var(--border-color)] rounded-lg shadow-2xl p-2 z-50 space-y-2"
+                    >
+                      <div className="text-[10px] uppercase tracking-wider text-[var(--text-muted)] font-bold px-1">
+                        {ov.symbol} Chart Type
+                      </div>
+                      <div className="grid grid-cols-2 gap-1">
+                        {CHART_TYPE_OPTIONS.map((opt) => (
+                          <button
+                            key={opt.id}
+                            type="button"
+                            onClick={() => {
+                              updateCompareOverlay(ov.symbol, { chartType: opt.id });
+                              setOpenOverlayMenuSym(null);
+                            }}
+                            className={`px-2 py-1 rounded text-left text-[10px] transition-colors ${
+                              currentType === opt.id
+                                ? 'bg-[var(--accent-green)] text-[#080b11] font-bold'
+                                : 'bg-[var(--bg-primary)] text-[var(--text-secondary)] hover:bg-[var(--bg-tertiary)] hover:text-[var(--text-primary)]'
+                            }`}
+                          >
+                            {opt.label}
+                          </button>
+                        ))}
+                      </div>
+
+                      <div className="border-t border-[var(--border-subtle)] pt-1.5 flex items-center justify-between px-1">
+                        <span className="text-[10px] text-[var(--text-muted)]">Scale Axis</span>
+                        <div className="flex items-center space-x-1">
+                          <button
+                            type="button"
+                            onClick={() => updateCompareOverlay(ov.symbol, { mode: 'percentage' })}
+                            className={`px-1.5 py-0.5 rounded text-[10px] ${
+                              ov.mode === 'percentage'
+                                ? 'bg-[var(--accent-gold)] text-[#080b11] font-bold'
+                                : 'bg-[var(--bg-primary)] text-[var(--text-secondary)]'
+                            }`}
+                          >
+                            %
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => updateCompareOverlay(ov.symbol, { mode: 'overlay' })}
+                            className={`px-1.5 py-0.5 rounded text-[10px] ${
+                              ov.mode === 'overlay'
+                                ? 'bg-[var(--accent-blue)] text-white font-bold'
+                                : 'bg-[var(--bg-primary)] text-[var(--text-secondary)]'
+                            }`}
+                          >
+                            Left Axis
+                          </button>
+                        </div>
+                      </div>
+
+                      <div className="border-t border-[var(--border-subtle)] pt-1.5 flex items-center justify-between px-1">
+                        <span className="text-[10px] text-[var(--text-muted)]">Color</span>
+                        <div className="flex items-center space-x-1">
+                          {['#fbbf24', '#60a5fa', '#c084fc', '#fb7185', '#34d399', '#f97316'].map((col) => (
+                            <button
+                              key={col}
+                              type="button"
+                              onClick={() => updateCompareOverlay(ov.symbol, { color: col })}
+                              className={`w-3.5 h-3.5 rounded-full border ${
+                                ov.color === col ? 'border-white scale-110' : 'border-transparent'
+                              }`}
+                              style={{ backgroundColor: col }}
+                              title={`Color ${col}`}
+                            />
+                          ))}
+                        </div>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              );
+            })}
           </div>
         )}
       </div>

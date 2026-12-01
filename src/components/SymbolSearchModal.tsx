@@ -3,7 +3,8 @@ import { Search, X, Hash, Layers, TrendingUp, Star, ArrowRight } from 'lucide-re
 import { useChartStore } from '@/store/useChartStore';
 import { findSymbols } from '@/data/universe';
 import { dataService } from '@/data/DataService';
-import { SymbolInfo } from '@/types';
+import { SymbolInfo, ChartType } from '@/types';
+import { CHART_TYPE_OPTIONS } from '@/utils/chartTypes';
 
 type CategoryFilter = 'all' | 'crypto' | 'macro' | 'expression' | 'forex' | 'equity-in' | 'equity-us' | 'index' | 'commodity';
 
@@ -21,6 +22,7 @@ export const SymbolSearchModal: React.FC = () => {
 
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState<CategoryFilter>('all');
+  const [layerChartType, setLayerChartType] = useState<ChartType>('line');
   const [selectedIndex, setSelectedIndex] = useState(0);
   const [asyncResults, setAsyncResults] = useState<SymbolInfo[] | null>(null);
   const [isSearching, setIsSearching] = useState(false);
@@ -85,7 +87,7 @@ export const SymbolSearchModal: React.FC = () => {
 
   const handleSwitchChart = (sym: string) => {
     if (symbolSearchMode === 'compare') {
-      addCompareLayer(sym, 'percentage');
+      addCompareLayer(sym, 'percentage', layerChartType);
     } else {
       setSymbol(sym);
       pushToast(`Switched chart to ${sym}`, 'info');
@@ -94,7 +96,7 @@ export const SymbolSearchModal: React.FC = () => {
   };
 
   const handleAddLayer = (sym: string, mode: 'percentage' | 'overlay') => {
-    addCompareLayer(sym, mode);
+    addCompareLayer(sym, mode, layerChartType);
     setSymbolSearchOpen(false);
   };
 
@@ -138,16 +140,33 @@ export const SymbolSearchModal: React.FC = () => {
         onClick={(e) => e.stopPropagation()}
         onKeyDown={handleKeyDown}
       >
-        {/* Header Hint Bar */}
+        {/* Header Hint Bar & Layer Style Selector */}
         <div className="px-4 pt-3 pb-1 text-[10px] font-mono uppercase tracking-wider text-[var(--text-muted)] flex flex-wrap items-center justify-between gap-2">
           <span>
             {symbolSearchMode === 'compare'
               ? 'Add Symbol Layer (% or Left Axis)'
               : 'Quick Symbol Launcher (Switch Chart, Layer Compare %, or Pin)'}
           </span>
-          <span className="hidden sm:inline">
-            Enter: Switch | Shift+Enter: +Compare % | Alt+Enter: +Left Axis | Esc: Close
-          </span>
+          <div className="flex items-center space-x-3">
+            <label className="flex items-center space-x-1.5 normal-case tracking-normal text-[11px] text-[var(--text-secondary)]">
+              <span>Layer style:</span>
+              <select
+                value={layerChartType}
+                onChange={(e) => setLayerChartType(e.target.value as ChartType)}
+                data-testid="search-layer-chart-type"
+                className="bg-[var(--bg-primary)] border border-[var(--border-color)] rounded px-1.5 py-0.5 text-[11px] font-mono text-[var(--text-primary)] focus:outline-none focus:border-[var(--accent-green)]"
+              >
+                {CHART_TYPE_OPTIONS.map((opt) => (
+                  <option key={opt.id} value={opt.id}>
+                    {opt.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <span className="hidden md:inline">
+              Enter: Switch | Shift+Enter: +Compare % | Alt+Enter: +Left Axis
+            </span>
+          </div>
         </div>
 
         {/* Search Input Bar */}

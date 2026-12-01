@@ -15,6 +15,8 @@ import {
 import { useChartStore } from '@/store/useChartStore';
 import { LwcChartEngine } from '@/engine/LwcChartEngine';
 import { formatPrice } from '@/data/universe';
+import { ChartType } from '@/types';
+import { CHART_TYPE_OPTIONS } from '@/utils/chartTypes';
 
 export const WatchlistPanel: React.FC<{
   getActiveEngine?: () => LwcChartEngine | null;
@@ -31,6 +33,7 @@ export const WatchlistPanel: React.FC<{
     symbol: currentSymbol,
     setSymbol,
     indicators,
+    compareOverlays,
     drawingsCount,
     alerts,
     bars,
@@ -39,6 +42,8 @@ export const WatchlistPanel: React.FC<{
     clearTriggeredAlerts,
     toggleIndicatorVisibility,
     removeIndicator,
+    updateCompareOverlay,
+    removeCompareSymbol,
     setEditingIndicatorId,
     setEditingDrawingId
   } = useChartStore();
@@ -116,7 +121,7 @@ export const WatchlistPanel: React.FC<{
                 : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
             }`}
           >
-            Tree ({indicators.length + drawingsCount})
+            Tree ({compareOverlays.length + indicators.length + drawingsCount})
           </button>
         </div>
 
@@ -346,6 +351,79 @@ export const WatchlistPanel: React.FC<{
                     <span>{Math.round(lastBar.volume).toLocaleString()}</span>
                   </div>
                 )}
+              </div>
+            )}
+
+            {/* Comparison / Overlay Layers List */}
+            {compareOverlays.length > 0 && (
+              <div className="space-y-1.5">
+                <div className="px-2 py-1 font-bold text-[10px] text-[var(--text-muted)] tracking-wider uppercase">
+                  Comparison Layers ({compareOverlays.length})
+                </div>
+
+                {compareOverlays.map((ov) => {
+                  const isVisible = ov.visible !== false;
+                  return (
+                    <div
+                      key={ov.symbol}
+                      className="flex flex-col space-y-1.5 px-2.5 py-2 rounded bg-[var(--bg-secondary)] border border-[var(--border-subtle)]"
+                    >
+                      <div className="flex items-center justify-between">
+                        <div className="flex items-center space-x-2 min-w-0">
+                          <span className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: ov.color }} />
+                          <span className={`font-mono font-bold text-[var(--text-primary)] truncate ${isVisible ? '' : 'line-through opacity-50'}`}>
+                            {ov.symbol}
+                          </span>
+                        </div>
+                        <div className="flex items-center space-x-0.5 shrink-0">
+                          <button
+                            onClick={() => updateCompareOverlay(ov.symbol, { visible: !isVisible })}
+                            className="p-1 text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                            title={isVisible ? 'Hide Layer' : 'Show Layer'}
+                          >
+                            {isVisible ? <Eye className="w-3.5 h-3.5" /> : <EyeOff className="w-3.5 h-3.5" />}
+                          </button>
+                          <button
+                            onClick={() => {
+                              engine?.removeCompareSymbol(ov.symbol);
+                              removeCompareSymbol(ov.symbol);
+                            }}
+                            className="p-1 text-[var(--text-secondary)] hover:text-[var(--accent-red)]"
+                            title="Remove Layer"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      </div>
+
+                      <div className="flex items-center justify-between space-x-1.5">
+                        <select
+                          value={ov.chartType || 'line'}
+                          onChange={(e) => updateCompareOverlay(ov.symbol, { chartType: e.target.value as ChartType })}
+                          aria-label={`${ov.symbol} Chart Type`}
+                          className="flex-1 bg-[var(--bg-primary)] border border-[var(--border-color)] rounded px-1.5 py-1 text-[10px] font-mono text-[var(--text-primary)] focus:outline-none focus:border-[var(--accent-green)]"
+                        >
+                          {CHART_TYPE_OPTIONS.map((opt) => (
+                            <option key={opt.id} value={opt.id}>
+                              {opt.label}
+                            </option>
+                          ))}
+                        </select>
+                        <button
+                          onClick={() =>
+                            updateCompareOverlay(ov.symbol, {
+                              mode: ov.mode === 'overlay' ? 'percentage' : 'overlay'
+                            })
+                          }
+                          className="px-2 py-1 rounded bg-[var(--bg-primary)] border border-[var(--border-subtle)] hover:border-[var(--accent-blue)] text-[10px] font-mono text-[var(--text-secondary)]"
+                          title="Toggle Scale (% vs Left Axis)"
+                        >
+                          {ov.mode === 'overlay' ? 'Left Axis' : 'Compare %'}
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
               </div>
             )}
 

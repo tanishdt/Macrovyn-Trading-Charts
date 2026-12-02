@@ -175,8 +175,11 @@ export const ChartContainer: React.FC<{
 
     const resizeObserver = new ResizeObserver((entries) => {
       for (const entry of entries) {
-        const { width, height } = entry.contentRect;
-        engine.resize(width, height);
+        const width = Math.floor(entry.contentRect.width);
+        const height = Math.floor(entry.contentRect.height);
+        if (width > 0 && height > 0) {
+          engine.resize(width, height);
+        }
       }
     });
 
@@ -200,7 +203,8 @@ export const ChartContainer: React.FC<{
       pane.symbol,
       pane.interval,
       (tick) => {
-        if (localEngineRef.current) {
+        const currentBars = useChartStore.getState().paneData[pane.id]?.bars;
+        if (localEngineRef.current && currentBars && currentBars.length > 0) {
           localEngineRef.current.updateBar(tick);
         }
         applyLiveTick(tick, pane.id);

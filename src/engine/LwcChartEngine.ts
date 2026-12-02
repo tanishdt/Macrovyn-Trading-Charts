@@ -38,6 +38,7 @@ const THEME_OPTIONS: Record<Theme, {
   textColor: string;
   gridColor: string;
   borderColor: string;
+  axisBorderColor: string;
   crosshairColor: string;
   labelBg: string;
 }> = {
@@ -46,6 +47,7 @@ const THEME_OPTIONS: Record<Theme, {
     textColor: '#e2e8f0',
     gridColor: 'rgba(148, 163, 184, 0.08)',
     borderColor: '#243042',
+    axisBorderColor: '#3b4a62',
     crosshairColor: '#60a5fa',
     labelBg: '#1e293b'
   },
@@ -54,10 +56,34 @@ const THEME_OPTIONS: Record<Theme, {
     textColor: '#1e293b',
     gridColor: 'rgba(15, 23, 42, 0.07)',
     borderColor: '#cbd5e1',
+    axisBorderColor: '#94a3b8',
     crosshairColor: '#2563eb',
     labelBg: '#0f172a'
   }
 };
+
+/** Builds consistent time-scale and price-scale axis options with visible border and ticks. */
+export function buildChartAxisOptions(theme: Theme) {
+  const palette = THEME_OPTIONS[theme];
+  return {
+    timeScale: {
+      visible: true,
+      borderVisible: true,
+      ticksVisible: true,
+      minimumHeight: 28,
+      borderColor: palette.axisBorderColor,
+      timeVisible: true,
+      secondsVisible: false,
+      minBarSpacing: 0.05
+    },
+    rightPriceScale: {
+      borderColor: palette.axisBorderColor
+    },
+    leftPriceScale: {
+      borderColor: palette.axisBorderColor
+    }
+  };
+}
 
 export class LwcChartEngine implements ChartEngine {
   private chart: IChartApi | null = null;
@@ -108,6 +134,8 @@ export class LwcChartEngine implements ChartEngine {
     const height = container.clientHeight || 500;
     const palette = THEME_OPTIONS[initialTheme];
 
+    const axisOptions = buildChartAxisOptions(initialTheme);
+
     this.chart = createChart(container, {
       width,
       height,
@@ -143,15 +171,12 @@ export class LwcChartEngine implements ChartEngine {
         }
       },
       timeScale: {
-        borderColor: palette.borderColor,
-        timeVisible: true,
-        secondsVisible: false,
+        ...axisOptions.timeScale,
         rightOffset: 12,
-        barSpacing: 8,
-        minBarSpacing: 0.05
+        barSpacing: 8
       },
       rightPriceScale: {
-        borderColor: palette.borderColor,
+        ...axisOptions.rightPriceScale,
         autoScale: true,
         scaleMargins: {
           top: 0.1,
@@ -160,7 +185,7 @@ export class LwcChartEngine implements ChartEngine {
       },
       leftPriceScale: {
         visible: false,
-        borderColor: palette.borderColor,
+        ...axisOptions.leftPriceScale,
         autoScale: true,
         scaleMargins: {
           top: 0.1,
@@ -210,6 +235,7 @@ export class LwcChartEngine implements ChartEngine {
     this.currentTheme = theme;
     if (!this.chart) return;
     const palette = THEME_OPTIONS[theme];
+    const axisOptions = buildChartAxisOptions(theme);
 
     this.chart.applyOptions({
       layout: {
@@ -235,9 +261,9 @@ export class LwcChartEngine implements ChartEngine {
           labelBackgroundColor: palette.labelBg
         }
       },
-      timeScale: { borderColor: palette.borderColor },
-      rightPriceScale: { borderColor: palette.borderColor },
-      leftPriceScale: { borderColor: palette.borderColor }
+      timeScale: axisOptions.timeScale,
+      rightPriceScale: axisOptions.rightPriceScale,
+      leftPriceScale: axisOptions.leftPriceScale
     });
   }
 
@@ -808,7 +834,7 @@ export class LwcChartEngine implements ChartEngine {
             priceLineVisible: false
           }, 0);
           this.chart.priceScale('volume').applyOptions({
-            scaleMargins: { top: 0.82, bottom: 0 }
+            scaleMargins: { top: 0.82, bottom: 0.01 }
           });
           hist.setData(pts.map(p => ({ time: p.time as any, value: p.value, color: p.color || '#26a69a80' })));
           createdSeriesList.push(hist);
@@ -1294,8 +1320,10 @@ export class LwcChartEngine implements ChartEngine {
   }
 
   resize(width: number, height: number): void {
-    if (this.chart) {
-      this.chart.resize(width, height);
+    const safeWidth = Math.floor(width);
+    const safeHeight = Math.floor(height);
+    if (this.chart && safeWidth > 0 && safeHeight > 0) {
+      this.chart.resize(safeWidth, safeHeight);
     }
   }
 

@@ -89,7 +89,7 @@ export const WatchlistPanel: React.FC<{
   };
 
   return (
-    <aside className="w-72 border-l border-[var(--border-color)] bg-[var(--bg-primary)] text-[var(--text-primary)] flex flex-col h-full z-10 text-xs select-none shrink-0">
+    <aside className="w-72 border-l border-[var(--border-color)] bg-[var(--bg-primary)] text-[var(--text-primary)] flex flex-col h-full z-30 text-xs select-none shrink-0 md:relative max-md:fixed max-md:right-0 max-md:top-12 max-md:bottom-7 max-md:h-auto max-md:shadow-2xl">
       {/* Header Tabs */}
       <div className="h-10 border-b border-[var(--border-color)] flex items-center justify-between px-2">
         <div className="flex items-center space-x-1">

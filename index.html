@@ -2,16 +2,196 @@
 <html lang="en" class="dark" data-theme="dark">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-    <title>Macrovyn Charts - Open-Source Financial & Crypto Charting</title>
-    <meta name="description" content="Open-source financial and crypto charting platform powered by real-time exchange streams and official public data feeds." />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#00DC82" />
+
+    <title>Macrovyn Charts — Free Open-Source Financial, Crypto &amp; Macro Charting Terminal</title>
+    <meta name="description" content="Free open-source TradingView alternative powered by real-time Binance WebSockets, St. Louis Fed (FRED), ECB, and Indian/US equity feeds. Includes 74 technical indicators, 86 drawing tools, multi-chart layouts, and bar replay." />
+    <meta name="keywords" content="Macrovyn Charts, free TradingView alternative, open source financial charts, crypto candlestick chart, BTCUSDT live chart, Nifty 50 chart, FRED yield curve chart, technical indicators, lightweight charts, multi chart layout" />
+    <meta name="author" content="Tanish Vijayvargiya — Macrovyn" />
+    <meta name="robots" content="index, follow, max-snippet:-1, max-image-preview:large, max-video-preview:-1" />
+    <link rel="canonical" href="https://charts.macrovyn.tanish.digital/" />
+
+    <!-- Icons & PWA -->
     <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='20' fill='%2310141d'/><path d='M20 70 L40 45 L60 55 L80 25' stroke='%2300dc82' stroke-width='8' fill='none' stroke-linecap='round' stroke-linejoin='round'/><circle cx='80' cy='25' r='6' fill='%2300dc82'/></svg>" />
+    <link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png" />
+    <link rel="icon" type="image/png" sizes="512x512" href="/icon-512.png" />
+    <link rel="alternate icon" type="image/x-icon" href="/favicon.ico" />
+    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
+    <link rel="manifest" href="/site.webmanifest" />
+
+    <!-- Open Graph -->
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content="https://charts.macrovyn.tanish.digital/" />
+    <meta property="og:title" content="Macrovyn Charts — Free Open-Source Financial &amp; Crypto Charting Terminal" />
+    <meta property="og:description" content="Free open-source multi-chart financial terminal with 74 technical indicators, 86 drawing tools, bar replay, Binance WebSocket crypto streams, and FRED/ECB macro feeds." />
+    <meta property="og:image" content="https://charts.macrovyn.tanish.digital/favicon.png" />
+    <meta property="og:image:width" content="512" />
+    <meta property="og:image:height" content="512" />
+    <meta property="og:site_name" content="Macrovyn Charts" />
+    <meta property="og:locale" content="en_US" />
+
+    <!-- Twitter -->
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:url" content="https://charts.macrovyn.tanish.digital/" />
+    <meta name="twitter:title" content="Macrovyn Charts — Free Open-Source Financial &amp; Crypto Charting Terminal" />
+    <meta name="twitter:description" content="74 technical indicators, 86 drawing tools, multi-chart layouts, bar replay, Binance live ticks, and FRED/ECB macro series." />
+    <meta name="twitter:image" content="https://charts.macrovyn.tanish.digital/favicon.png" />
+
+    <!-- Alternate Discovery Links -->
+    <link rel="alternate" type="text/plain" title="Macrovyn Charts LLMs Context" href="https://charts.macrovyn.tanish.digital/llms.txt" />
+    <link rel="alternate" type="text/plain" title="Macrovyn Charts Full LLMs Context" href="https://charts.macrovyn.tanish.digital/llms-full.txt" />
+    <link rel="sitemap" type="application/xml" title="Macrovyn Charts Sitemap" href="https://charts.macrovyn.tanish.digital/sitemap.xml" />
+
+    <!-- JSON-LD Structured Data -->
+    <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@graph": [
+        {
+          "@type": "WebSite",
+          "@id": "https://charts.macrovyn.tanish.digital/#website",
+          "url": "https://charts.macrovyn.tanish.digital/",
+          "name": "Macrovyn Charts",
+          "alternateName": ["Macrovyn Trading Charts", "Macrovyn Charting Terminal"],
+          "description": "Free open-source financial, crypto, and macroeconomic charting terminal powered by Lightweight Charts v5, Binance WebSockets, FRED, and ECB feeds.",
+          "isPartOf": {
+            "@type": "WebSite",
+            "@id": "https://macrovyn.tanish.digital/#website",
+            "url": "https://macrovyn.tanish.digital/",
+            "name": "Macrovyn"
+          },
+          "potentialAction": {
+            "@type": "SearchAction",
+            "target": "https://charts.macrovyn.tanish.digital/?symbol={search_term_string}",
+            "query-input": "required name=search_term_string"
+          }
+        },
+        {
+          "@type": "SoftwareApplication",
+          "@id": "https://charts.macrovyn.tanish.digital/#app",
+          "name": "Macrovyn Charts",
+          "url": "https://charts.macrovyn.tanish.digital/",
+          "applicationCategory": "FinanceApplication",
+          "operatingSystem": "Web, Windows, macOS, Linux, iOS, Android",
+          "offers": {
+            "@type": "Offer",
+            "price": "0",
+            "priceCurrency": "USD"
+          },
+          "author": {
+            "@type": "Person",
+            "name": "Tanish Vijayvargiya",
+            "url": "https://portfolio.tanish.digital"
+          },
+          "publisher": {
+            "@type": "Organization",
+            "name": "Macrovyn",
+            "url": "https://macrovyn.tanish.digital/",
+            "logo": "https://macrovyn.tanish.digital/favicon.png"
+          },
+          "featureList": [
+            "74 pure technical indicators offloaded to Web Workers",
+            "86 interactive drawing tools with magnet mode and IndexedDB persistence",
+            "Multi-chart layouts (1, 2, 3, 4, 6 panes) with crosshair, symbol, and time sync",
+            "Historical bar replay mode and expression spread charting (ETHUSDT / BTCUSDT, GC=F / SI=F)",
+            "Direct Binance public REST & live WebSocket streams with historical BTC backfill back to 2010",
+            "Official Federal Reserve (FRED) & European Central Bank (ECB) macro series",
+            "Indian & US equities and indices (Nifty 50, Sensex, Reliance, TCS, S&P 500, AAPL, NVDA)"
+          ]
+        },
+        {
+          "@type": "FAQPage",
+          "@id": "https://charts.macrovyn.tanish.digital/#faq",
+          "mainEntity": [
+            {
+              "@type": "Question",
+              "name": "What is Macrovyn Charts?",
+              "acceptedAnswer": {
+                "@type": "Answer",
+                "text": "Macrovyn Charts is a free, open-source financial, cryptocurrency, and macroeconomic charting terminal built on TradingView Lightweight Charts v5, featuring 74 technical indicators, 86 drawing tools, multi-chart synchronized grids, and bar replay."
+              }
+            },
+            {
+              "@type": "Question",
+              "name": "Is Macrovyn Charts free without paywalls or indicator limits?",
+              "acceptedAnswer": {
+                "@type": "Answer",
+                "text": "Yes. Unlike proprietary charting platforms that gate indicators or multi-chart layouts behind paid plans, Macrovyn Charts provides unlimited indicators, up to 6 synchronized chart panes, bar replay, and local IndexedDB layout saving completely free without registration."
+              }
+            },
+            {
+              "@type": "Question",
+              "name": "Which markets and official macro feeds are supported on Macrovyn Charts?",
+              "acceptedAnswer": {
+                "@type": "Answer",
+                "text": "Macrovyn Charts supports live Binance cryptocurrencies (BTCUSDT, ETHUSDT, SOLUSDT, XAUUSDT, PAXGUSDT), official St. Louis Fed (FRED) series (DGS10, DGS2, FEDFUNDS, CPIAUCSL, WALCL, T10Y2Y, M2SL), European Central Bank (ECB) FX rates, Indian equities/indices (^NSEI, ^BSESN, RELIANCE.NS, TCS.NS), US stocks (AAPL, MSFT, NVDA, ^GSPC), commodities (Gold, Silver, WTI Crude), and synthetic ratio spreads."
+              }
+            }
+          ]
+        },
+        {
+          "@type": "BreadcrumbList",
+          "itemListElement": [
+            { "@type": "ListItem", "position": 1, "name": "Macrovyn", "item": "https://macrovyn.tanish.digital/" },
+            { "@type": "ListItem", "position": 2, "name": "Macrovyn Charts", "item": "https://charts.macrovyn.tanish.digital/" }
+          ]
+        }
+      ]
+    }
+    </script>
+
+    <!-- Fonts (Non-Render-Blocking) -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
+    <noscript>
+      <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+    </noscript>
   </head>
   <body class="antialiased select-none overflow-hidden m-0 p-0 font-sans">
-    <div id="root"></div>
+    <div id="root">
+      <div style="padding:36px 20px;max-width:1100px;margin:0 auto;color:#f8fafc;font-family:'Plus Jakarta Sans',sans-serif;background:#0b0f19;">
+        <header style="margin-bottom:28px;">
+          <h1 style="font-size:2rem;font-weight:700;color:#00dc82;margin-bottom:10px;">Macrovyn Charts — Free Open-Source Financial &amp; Crypto Charting Terminal</h1>
+          <p style="color:#cbd5e1;font-size:1rem;line-height:1.6;">
+            Professional, zero-paywall multi-chart terminal powered by TradingView Lightweight Charts v5, direct Binance WebSocket streams, official St. Louis Fed (FRED) and ECB macro series, and Indian/global equity proxy feeds.
+          </p>
+        </header>
+        <main>
+          <section style="margin-bottom:28px;">
+            <h2 style="font-size:1.35rem;color:#38bdf8;margin-bottom:10px;">Core Charting Capabilities</h2>
+            <ul style="color:#94a3b8;line-height:1.8;padding-left:20px;">
+              <li><strong>74 Pure Technical Indicators:</strong> Ichimoku Cloud, Bollinger Bands, Parabolic SAR, Keltner Channels, SuperTrend, ADX/DMI, Connors RSI, KST, Fisher Transform, Anchored VWAP, Pivot Points, Volume Profile, MACD, RSI, Stochastic, ATR — executed off-thread via Web Workers.</li>
+              <li><strong>86 Drawing Tools:</strong> Trend lines, Fibonacci retracements/extensions, Pitchforks, Gann tools, channels, brush, text notes, risk/reward position tools with magnet snapping and IndexedDB/localStorage persistence.</li>
+              <li><strong>Multi-Chart Synchronized Grids:</strong> Compare up to 6 panes (1, 2V, 2H, 3H, 4, 6) with synchronized crosshairs, symbols, intervals, and time ranges.</li>
+              <li><strong>Custom Ratio &amp; Spread Expressions:</strong> Chart synthetic spreads like <code>ETHUSDT / BTCUSDT</code>, <code>XAUUSDT / BTCUSDT</code>, <code>BTCUSDT / PAXGUSDT</code>, and <code>GC=F / SI=F</code>.</li>
+              <li><strong>Bar Replay &amp; Price Alerts:</strong> Step through historical market action bar-by-bar and set persistent local price alerts.</li>
+            </ul>
+          </section>
+          <section style="margin-bottom:28px;">
+            <h2 style="font-size:1.35rem;color:#38bdf8;margin-bottom:10px;">Supported Markets &amp; Deep Links</h2>
+            <p style="color:#94a3b8;line-height:1.7;">
+              <a href="/?symbol=BTCUSDT&amp;interval=1D" style="color:#00dc82;">Bitcoin (BTCUSDT)</a> |
+              <a href="/?symbol=ETHUSDT&amp;interval=1D" style="color:#00dc82;">Ethereum (ETHUSDT)</a> |
+              <a href="/?symbol=SOLUSDT&amp;interval=1D" style="color:#00dc82;">Solana (SOLUSDT)</a> |
+              <a href="/?symbol=XAUUSDT&amp;interval=1D" style="color:#00dc82;">Gold Perpetual (XAUUSDT)</a> |
+              <a href="/?symbol=FRED:DGS10&amp;interval=1D" style="color:#38bdf8;">US 10Y Treasury (FRED:DGS10)</a> |
+              <a href="/?symbol=FRED:T10Y2Y&amp;interval=1D" style="color:#38bdf8;">US 10Y-2Y Spread (FRED:T10Y2Y)</a> |
+              <a href="/?symbol=%5ENSEI&amp;interval=1D" style="color:#fbbf24;">Nifty 50 (^NSEI)</a> |
+              <a href="/?symbol=RELIANCE.NS&amp;interval=1D" style="color:#fbbf24;">Reliance (RELIANCE.NS)</a> |
+              <a href="/?symbol=%5EGSPC&amp;interval=1D" style="color:#38bdf8;">S&amp;P 500 (^GSPC)</a>
+            </p>
+          </section>
+          <section>
+            <h2 style="font-size:1.35rem;color:#38bdf8;margin-bottom:10px;">Macrovyn Ecosystem</h2>
+            <p style="color:#94a3b8;">
+              Explore full macroeconomic dashboards at <a href="https://macrovyn.tanish.digital/" style="color:#00dc82;">macrovyn.tanish.digital</a> — including <a href="https://macrovyn.tanish.digital/global-bonds" style="color:#38bdf8;">Global Sovereign Bond Yield Curves</a>, <a href="https://macrovyn.tanish.digital/reserves" style="color:#38bdf8;">Sovereign FX &amp; Gold Reserves</a>, <a href="https://macrovyn.tanish.digital/india/mutual-funds" style="color:#38bdf8;">India Mutual Funds Radar</a>, and <a href="https://macrovyn.tanish.digital/trade-balance" style="color:#38bdf8;">Global Trade Balance</a>.
+            </p>
+          </section>
+        </main>
+      </div>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

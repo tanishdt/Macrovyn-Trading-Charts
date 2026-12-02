@@ -1,0 +1,24 @@
+# Macrovyn Charts
+> Free, open-source financial, cryptocurrency, and macroeconomic charting terminal powered by TradingView Lightweight Charts v5, direct Binance WebSockets, St. Louis Fed (FRED), and ECB public feeds.
+
+Terminal URL: https://charts.macrovyn.tanish.digital/
+Parent Platform: https://macrovyn.tanish.digital/
+Author: Tanish Vijayvargiya (https://portfolio.tanish.digital)
+
+## Core Features
+- 74 pure technical indicators computed off-thread via Web Workers
+- 86 drawing tools with anchor handles, magnet mode, and local persistence
+- Multi-chart synchronized grids (1, 2, 3, 4, 6 panes)
+- Historical Bar Replay, custom ratio spread expressions (e.g. `ETHUSDT / BTCUSDT`, `GC=F / SI=F`), and local price alerts
+- Zero paywalls, zero login walls, zero indicator limits
+
+## Supported Asset Classes & Deep-Link URLs
+- **Crypto (Direct Binance REST + WebSocket + Pre-2017 BTC History)**: `https://charts.macrovyn.tanish.digital/?symbol=BTCUSDT&interval=1D`
+- **Official Federal Reserve (FRED) Macro Series**: `https://charts.macrovyn.tanish.digital/?symbol=FRED:DGS10` (US 10Y), `FRED:DGS2`, `FRED:T10Y2Y`, `FRED:FEDFUNDS`, `FRED:CPIAUCSL`, `FRED:WALCL`, `FRED:M2SL`
+- **European Central Bank (ECB) FX Rates**: `https://charts.macrovyn.tanish.digital/?symbol=ECB:EURUSD`, `ECB:EURINR`
+- **Indian & Global Equities / Indices**: `^NSEI` (Nifty 50), `^BSESN` (Sensex), `RELIANCE.NS`, `TCS.NS`, `HDFCBANK.NS`, `^GSPC` (S&P 500), `AAPL`, `NVDA`
+- **Commodities & Ratio Spreads**: `GC=F` (Gold), `SI=F` (Silver), `CL=F` (WTI Crude), `XAUUSDT / BTCUSDT`, `BTCUSDT / PAXGUSDT`, `GC=F / SI=F`
+
+## Full Context
+- [Full Charts Documentation](https://charts.macrovyn.tanish.digital/llms-full.txt)
+- [Macrovyn Sovereign Platform LLMs.txt](https://macrovyn.tanish.digital/llms.txt)
